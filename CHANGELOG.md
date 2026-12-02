@@ -22,6 +22,17 @@ Exceptions are acceptable depending on the circumstances (critical bug fixes tha
 
 ## [Unreleased]
 
+## [0.13.0] - 2026-12-02
+
+### Added
+
+- added the shared ignore rules of `rios0rios0/pipelines` to the weekly refresh: given `--pipelines-dir`, `refresh-docs run` runs the pipelines `make gitignore` generator on each clone before Claude does, with no token in its environment, so the generator alone decides which language fragments a repository gets; the prompt asks Claude to record the change, a changed `.gitignore` opens the PR on its own, a symlinked `.gitignore` is skipped with a warning, and a generator failure records the repository as `gitignore:`. The GitHub workflow clones `pipelines` for every leg, and the Azure Pipelines template checks out the repository resource its new `pipelinesRepository` parameter names, empty by default, which leaves every `.gitignore` alone
+
+### Changed
+
+- changed the Go module `github.com/rios0rios0/gitforge/v4` from `v4.9.0` to `v4.9.1`
+- regenerated the shared ignore rules block of `.gitignore` from `rios0rios0/pipelines`, which adds `.ansible/`, `/go-test-selection.txt`, the golangci-lint binary `make lint` installs into `bin/`, and the `.go/` module cache
+
 ## [0.12.4] - 2026-11-25
 
 ### Changed
