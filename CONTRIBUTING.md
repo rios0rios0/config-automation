@@ -56,7 +56,7 @@ Test data builders live under `test/domain/builders/`; in-memory doubles live un
 
 ## Hardening Policy Changes
 
-Constants in `internal/domain/entities/compliance_policy.go` and the policy carve-outs in `AuditResult.ComputeIssues()` propagate to every `rios0rios0` repo on the next audit run, and `internal/domain/entities/sonar_analysis_policy.go` does the same to every SonarQube Cloud project (a rule added there stops being reported anywhere). Treat policy edits carefully:
+Constants in `internal/domain/entities/compliance_policy.go` and the policy carve-outs in `AuditResult.ComputeIssues()` propagate to every repository of every audited owner (`rios0rios0`, `medhub-life`, `prefy`) on the next audit run, and `internal/domain/entities/sonar_analysis_policy.go` does the same to every SonarQube Cloud project (a rule added there stops being reported anywhere). Treat policy edits carefully:
 
 1. Call out the intent in the PR description.
 2. Verify via `--dry-run` that the set of repos flagged as non-compliant matches expectations.
