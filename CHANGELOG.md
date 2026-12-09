@@ -22,6 +22,14 @@ Exceptions are acceptable depending on the circumstances (critical bug fixes tha
 
 ## [Unreleased]
 
+## [0.13.1] - 2026-12-09
+
+### Changed
+
+- changed the Go module `github.com/rios0rios0/gitforge/v4` from `v4.9.1` to `v4.9.2`
+- changed the Go modules `github.com/go-git/go-git/v5` from `v5.19.3` to `v5.19.4` and `github.com/pjbgf/sha1cd` from `v0.7.0` to `v0.8.0`
+- corrected the per-owner matrix description, the port and command inventories, and the audited-owner scope in `AGENTS.md`, `.github/copilot-instructions.md`, `.github/skills/code-review/SKILL.md`, `README.md` and `CONTRIBUTING.md`
+
 ## [0.13.0] - 2026-12-02
 
 ### Added
