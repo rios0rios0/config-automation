@@ -1,10 +1,10 @@
 module github.com/rios0rios0/config-automation
 
-go 1.27.4
+go 1.27.5
 
 require (
 	github.com/google/go-github/v93 v93.0.0
-	github.com/rios0rios0/gitforge/v4 v4.9.2
+	github.com/rios0rios0/gitforge/v4 v4.9.3
 	github.com/sirupsen/logrus v1.10.2
 	github.com/stretchr/testify v1.12.1
 	go.yaml.in/yaml/v4 v4.0.0
@@ -25,8 +25,8 @@ require (
 	github.com/spf13/cobra v1.10.2 // indirect
 	github.com/spf13/pflag v1.1.0 // indirect
 	go.yaml.in/yaml/v3 v3.0.6 // indirect
-	golang.org/x/mod v0.43.0 // indirect
-	golang.org/x/net v0.63.0 // indirect
-	golang.org/x/sys v0.50.0 // indirect
+	golang.org/x/mod v0.44.0 // indirect
+	golang.org/x/net v0.65.0 // indirect
+	golang.org/x/sys v0.51.0 // indirect
 	gopkg.in/warnings.v0 v0.1.2 // indirect
 )
