@@ -179,13 +179,13 @@ Two entries of different kinds (you created one file and edited another) mean tw
 
 ### If the repository does not use chlog
 
-Add a short entry to `CHANGELOG.md` under the `[Unreleased]` section. Use `### Changed` for edits to existing files and `### Added` if you created one of them. Write the entry in simple past tense, starting with a lowercase verb, and wrap file names in backticks — example: `- refreshed \`AGENTS.md\` to document the new \`make test-integration\` target`. If the `[Unreleased]` section does not exist, add it immediately above the most recent version heading. If `CHANGELOG.md` does not exist in the repo, skip this step — do not create one.
+Add a short entry to `CHANGELOG.md` — or to the file the `## Changelog convention for this repository` section names instead — under the `[Unreleased]` section. Use `### Changed` for edits to existing files and `### Added` if you created one of them. Write the entry in simple past tense, starting with a lowercase verb, and wrap file names in backticks — example: `- refreshed \`AGENTS.md\` to document the new \`make test-integration\` target`. If the `[Unreleased]` section does not exist, add it immediately above the most recent version heading. If `CHANGELOG.md` does not exist in the repo, skip this step — do not create one.
 
 ## Commit discipline
 
 - If and only if you modify a file in the supplied manifest, the host automation will detect the diff and open a PR. You do not need to run git commands yourself.
 - If all allowed files are accurate, have no verified audit findings (or should not be created), and the host lists no layout changes{{if .IgnoreRules}} and no change to `.gitignore`{{end}}, do nothing. Weekly no-op runs are expected and correct. A changelog fragment or `CHANGELOG.md` entry on its own never opens a PR, so never write one for a refresh that did not happen.
-- Edit only files in the supplied manifest and — in a repository without chlog — `CHANGELOG.md`; in a chlog repository the only changelog action is running `chlog new`. Never run destructive commands. Never push, tag, or merge.
+- Edit only files in the supplied manifest and — in a repository without chlog — `CHANGELOG.md` or the changelog file the convention section names; in a chlog repository the only changelog action is running `chlog new`. Never run destructive commands. Never push, tag, or merge.
 
 ## Tone
 

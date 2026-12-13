@@ -154,6 +154,7 @@ func newRefreshCommand(wiring dependencies, batch refreshWiring) *commands.Refre
 		Clones:       wiring.clones,
 		Agent:        wiring.agent(batch.agentOutput, batch.withheld),
 		PullRequests: wiring.hosting[batch.provider].pullRequests(batch.token),
+		Autobump:     infrastructure.NewGoYamlAutobumpConfigurationsRepository(),
 		IgnoreRules:  batch.ignoreRules,
 		Now:          wiring.now,
 	})

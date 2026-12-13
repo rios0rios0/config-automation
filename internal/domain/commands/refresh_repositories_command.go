@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"path/filepath"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/rios0rios0/config-automation/internal/domain/entities"
@@ -23,6 +24,7 @@ type RefreshRepositoriesCommand struct {
 	clones       repositories.ClonesRepository
 	agent        repositories.AgentRepository
 	pullRequests repositories.PullRequestsRepository
+	autobump     repositories.AutobumpConfigurationsRepository
 	layout       *NormalizeAgentsLayoutCommand
 	ignoreRules  *SyncIgnoreRulesCommand
 	scope        *DiscoverRefreshScopeCommand
@@ -38,6 +40,9 @@ type RefreshRepositoriesDependencies struct {
 	Clones       repositories.ClonesRepository
 	Agent        repositories.AgentRepository
 	PullRequests repositories.PullRequestsRepository
+	// Autobump reads the `changelog_path` of a repository's own AutoBump
+	// configuration.
+	Autobump repositories.AutobumpConfigurationsRepository
 	// IgnoreRules generates the shared ignore rules of rios0rios0/pipelines
 	// into each clone's `.gitignore`; nil leaves every `.gitignore` alone.
 	IgnoreRules repositories.IgnoreRulesRepository
@@ -52,6 +57,7 @@ func NewRefreshRepositoriesCommand(dependencies RefreshRepositoriesDependencies)
 		clones:       dependencies.Clones,
 		agent:        dependencies.Agent,
 		pullRequests: dependencies.PullRequests,
+		autobump:     dependencies.Autobump,
 		layout:       NewNormalizeAgentsLayoutCommand(dependencies.WorkingTree),
 		ignoreRules:  NewSyncIgnoreRulesCommand(dependencies.WorkingTree, dependencies.IgnoreRules),
 		scope:        NewDiscoverRefreshScopeCommand(dependencies.WorkingTree),
@@ -166,14 +172,14 @@ func (b *refreshBatch) refresh(ctx context.Context, target entities.RefreshTarge
 
 // repositoryRefresh is the state of one repository's refresh.
 type repositoryRefresh struct {
-	batch   *refreshBatch
-	target  entities.RefreshTarget
-	name    string
-	root    string
-	layout  entities.AgentsLayoutReport
-	ignores entities.IgnoreRulesReport
-	scope   entities.RefreshScope
-	mode    entities.ChangelogMode
+	batch     *refreshBatch
+	target    entities.RefreshTarget
+	name      string
+	root      string
+	layout    entities.AgentsLayoutReport
+	ignores   entities.IgnoreRulesReport
+	scope     entities.RefreshScope
+	changelog entities.Changelog
 }
 
 // execute runs the steps in order; each returns false once it has recorded
@@ -335,10 +341,105 @@ func (r *repositoryRefresh) detectChangelog(ctx context.Context) bool {
 	if err != nil {
 		return r.fail(entities.FailureScope, err)
 	}
-	r.mode = entities.DetectChangelogMode(hasConfig,
+	mode := entities.DetectChangelogMode(hasConfig,
 		fragments == entities.PathDirectory || fragments == entities.PathSymlink, changelog == entities.PathFile)
-	r.batch.listeners.OnNotice("--> changelog convention: " + string(r.mode))
+	r.changelog = entities.Changelog{Mode: mode}
+	if mode != entities.ChangelogChlog {
+		file, declared, declaredErr := r.declaredChangelog(ctx)
+		if declaredErr != nil {
+			return r.fail(entities.FailureScope, declaredErr)
+		}
+		if declared {
+			r.changelog = entities.Changelog{Mode: entities.ChangelogNone}
+			if file != "" {
+				r.changelog = entities.Changelog{Mode: entities.ChangelogFileMode, File: file}
+			}
+		}
+	}
+	r.batch.listeners.OnNotice("--> changelog convention: " + r.changelog.Describe())
 	return true
+}
+
+// declaredChangelog returns the changelog file the repository's AutoBump
+// configuration declares with `changelog_path`, and whether it declares one.
+// The value is the refreshed repository's, so it is trusted only as a
+// regular file inside the repository reached through no symlink; a
+// declaration that fails any of that returns no file, so the refresh records
+// nothing rather than writing into a changelog the repository disowned.
+func (r *repositoryRefresh) declaredChangelog(ctx context.Context) (string, bool, error) {
+	tree := r.batch.command.workingTree
+	for _, config := range entities.AutobumpConfigFiles() {
+		kind, err := tree.FindKind(ctx, r.root, config)
+		if err != nil {
+			return "", false, err
+		}
+		if kind == entities.PathAbsent {
+			continue
+		}
+		if kind != entities.PathFile {
+			return r.disownChangelog(quoted(config) + " is not a regular file, so its changelog_path cannot be read")
+		}
+		content, err := tree.FindContent(ctx, r.root, config)
+		if err != nil {
+			return "", false, err
+		}
+		declared, parseErr := r.batch.command.autobump.FindChangelogPath(content)
+		if parseErr != nil {
+			return r.disownChangelog("the changelog_path of " + quoted(config) + " cannot be read: " + parseErr.Error())
+		}
+		if declared == "" {
+			return "", false, nil
+		}
+		file, problem, err := r.usableChangelog(ctx, declared)
+		if err != nil {
+			return "", false, err
+		}
+		if problem != "" {
+			return r.disownChangelog(problem)
+		}
+		return file, true, nil
+	}
+	return "", false, nil
+}
+
+// disownChangelog warns that a declared changelog cannot be used and records
+// the repository as declaring one, with no file to write.
+func (r *repositoryRefresh) disownChangelog(problem string) (string, bool, error) {
+	r.batch.listeners.OnWarning("Recording no changelog entry: " + problem)
+	return "", true, nil
+}
+
+// usableChangelog validates a declared changelog path and requires a regular
+// file at it, with every directory on the way a real directory. It returns
+// the clean path, or what makes the declaration unusable.
+func (r *repositoryRefresh) usableChangelog(ctx context.Context, declared string) (string, string, error) {
+	file, invalid := entities.ValidateChangelogPath(declared)
+	if invalid != nil {
+		return unusableChangelog(invalid.Error())
+	}
+	segments := strings.Split(file, "/")
+	for index := range segments {
+		kind, err := r.batch.command.workingTree.FindKind(ctx, r.root, strings.Join(segments[:index+1], "/"))
+		if err != nil {
+			return "", "", err
+		}
+		expected := entities.PathDirectory
+		if index == len(segments)-1 {
+			expected = entities.PathFile
+		}
+		if kind != expected {
+			return unusableChangelog(
+				fmt.Sprintf("changelog_path %q is not a regular file inside the repository", declared),
+			)
+		}
+	}
+	return file, "", nil
+}
+
+// unusableChangelog is usableChangelog's answer for a declaration it refuses:
+// a problem to report, not a failure of the refresh.
+func unusableChangelog(problem string) (string, string, error) {
+	return "", problem, nil
 }
 
 // runAgent runs the read-only audit and then the scoped refresh. A failure is
@@ -369,9 +470,9 @@ func (r *repositoryRefresh) runAgentPhases(ctx context.Context) (entities.AgentR
 	result, err := r.batch.command.agent.Audit(ctx, audit)
 	if err == nil {
 		listeners.OnNotice("--> refresh guidance from verified findings")
-		prompt := entities.RepositoryPrompt(r.batch.basePrompt, r.mode, r.layout.Note,
+		prompt := entities.RepositoryPrompt(r.batch.basePrompt, r.changelog, r.layout.Note,
 			entities.DescribeIgnoreRules(r.ignores))
-		grant := r.mode.Grant()
+		grant := r.changelog.Grant()
 		result, err = r.batch.command.agent.Refresh(ctx, entities.AgentRun{
 			Directory: r.root, Prompt: entities.RefreshPrompt(prompt, r.scope, result.Report),
 			Model: settings.Model, Effort: settings.Effort, MaxTurns: settings.MaxTurns,
@@ -407,7 +508,7 @@ func (r *repositoryRefresh) agentFailed(output string, err error) bool {
 // right: the next `chlog batch` discards a hand-edit anyway, and a fragment an
 // earlier pull request committed must not be rewritten by this one.
 func (r *repositoryRefresh) guardChangelog(ctx context.Context) bool {
-	if r.mode != entities.ChangelogChlog {
+	if r.changelog.Mode != entities.ChangelogChlog {
 		return true
 	}
 	guards := []struct{ path, message string }{
@@ -523,7 +624,7 @@ func (r *repositoryRefresh) measureDrift(ctx context.Context) ([]string, bool) {
 // full. A chlog repository without a fragment directory stages nothing.
 func (r *repositoryRefresh) changelogPaths(ctx context.Context) ([]string, bool) {
 	paths := []string{}
-	for _, path := range r.mode.StagePaths() {
+	for _, path := range r.changelog.StagePaths() {
 		kind, err := r.batch.command.workingTree.FindKind(ctx, r.root, path)
 		if err != nil {
 			return nil, r.fail(entities.FailureStage, err)
