@@ -145,7 +145,8 @@ func TestRefreshPrompt(t *testing.T) {
 			Existing: []string{"README.md", "packages/api/AGENTS.md"}, Creatable: []string{"AGENTS.md"},
 			Managed: []string{"packages/api/CLAUDE.md"}, Removed: []string{".github/copilot-instructions.md"},
 		}
-		repository := entities.RepositoryPrompt("Base prompt.", entities.ChangelogNone, "No host changes.", "")
+		repository := entities.RepositoryPrompt(
+			"Base prompt.", entities.Changelog{Mode: entities.ChangelogNone}, "No host changes.", "")
 
 		// when
 		prompt := entities.RefreshPrompt(repository, scope, "AGENTS.md:4: stale command")
@@ -167,7 +168,8 @@ func TestRefreshPrompt(t *testing.T) {
 		note := entities.DescribeIgnoreRules(entities.IgnoreRulesReport{Outcome: entities.IgnoreRulesUpdated})
 
 		// when
-		prompt := entities.RepositoryPrompt("Base prompt.", entities.ChangelogNone, "No host changes.", note)
+		prompt := entities.RepositoryPrompt(
+			"Base prompt.", entities.Changelog{Mode: entities.ChangelogNone}, "No host changes.", note)
 
 		// then
 		assert.Contains(t, prompt, "## Guidance layout for this repository\n\nNo host changes.\n\n"+
