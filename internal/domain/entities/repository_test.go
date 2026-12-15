@@ -5,6 +5,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 
+	"github.com/rios0rios0/config-automation/internal/domain/entities"
 	"github.com/rios0rios0/config-automation/test/domain/builders"
 )
 
@@ -47,5 +48,45 @@ func TestRepositoryQualifiedName(t *testing.T) {
 
 		// then
 		assert.NotEqual(t, mineQualified, theirsQualified)
+	})
+}
+
+func TestRepositoryProtectedBranch(t *testing.T) {
+	t.Parallel()
+
+	t.Run("should return the default branch when the repository has no main", func(t *testing.T) {
+		t.Parallel()
+		// given — a fork that kept its upstream's `master`.
+		repo := builders.NewRepositoryBuilder().AsFork().WithDefaultBranch("master").Build()
+
+		// when
+		branch := repo.ProtectedBranch()
+
+		// then
+		assert.Equal(t, "master", branch)
+	})
+
+	t.Run("should return a working branch of a fork's own when it is the default", func(t *testing.T) {
+		t.Parallel()
+		// given
+		repo := builders.NewRepositoryBuilder().AsFork().WithDefaultBranch("reworked").Build()
+
+		// when
+		branch := repo.ProtectedBranch()
+
+		// then
+		assert.Equal(t, "reworked", branch)
+	})
+
+	t.Run("should fall back to the policy's default branch when GitHub reported none", func(t *testing.T) {
+		t.Parallel()
+		// given
+		repo := builders.NewRepositoryBuilder().WithDefaultBranch("").Build()
+
+		// when
+		branch := repo.ProtectedBranch()
+
+		// then
+		assert.Equal(t, entities.DesiredDefaultBranch, branch)
 	})
 }

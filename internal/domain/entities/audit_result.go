@@ -167,8 +167,12 @@ func (a AuditResult) rulesetIssues() []string {
 			strings.Join(DesiredAllowedMergeMethods(), "+"),
 		))
 	}
-	if !a.Ruleset.TargetsMain {
-		issues = append(issues, "ruleset_targets_main=missing")
+	if branch := a.Repository.ProtectedBranch(); !a.Ruleset.TargetsBranch(branch) {
+		issues = append(issues, fmt.Sprintf(
+			"ruleset_target=%s(want %s)",
+			refsOrNone(a.Ruleset.IncludedRefs),
+			BranchRef(branch),
+		))
 	}
 	if !a.Ruleset.AdminBypass {
 		issues = append(issues, "ruleset_admin_bypass=missing")
@@ -187,6 +191,14 @@ func mergeMethodsOrMissing(methods []string) string {
 		return "none"
 	}
 	return strings.Join(methods, "+")
+}
+
+// refsOrNone renders a ruleset's include list for an issue string.
+func refsOrNone(refs []string) string {
+	if len(refs) == 0 {
+		return "none"
+	}
+	return strings.Join(refs, "+")
 }
 
 // IsCompliant reports whether this audit has zero issues.

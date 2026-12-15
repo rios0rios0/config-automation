@@ -84,6 +84,33 @@ func TestAuditRepositoriesCommand(t *testing.T) {
 		assert.Equal(t, "beta", received[0].Repository.Name)
 	})
 
+	t.Run("should read branch protection from the repository's default branch", func(t *testing.T) {
+		t.Parallel()
+		// given — a fork with no `main`: reading `main` would report its real
+		// default branch as unprotected forever.
+		fork := builders.NewRepositoryBuilder().WithName("forked").AsFork().WithDefaultBranch("master").Build()
+		reposRepo := doubles.NewInMemoryRepositoriesRepository().WithRepos(fork)
+		protectionRepo := doubles.NewInMemoryBranchProtectionsRepository()
+		command := commands.NewAuditRepositoriesCommand(
+			reposRepo,
+			doubles.NewInMemorySecuritySettingsRepository(),
+			protectionRepo,
+		)
+
+		// when
+		command.Execute(
+			context.TODO(),
+			commands.AuditRepositoriesInput{Owner: "rios0rios0"},
+			commands.AuditRepositoriesListeners{
+				OnSuccess: func(_ []entities.AuditResult) {},
+				OnError:   func(err error) { t.Fatalf("unexpected error: %v", err) },
+			},
+		)
+
+		// then
+		assert.Equal(t, []string{"master"}, protectionRepo.ProtectionLookups)
+	})
+
 	t.Run("should call OnError when the repository listing fails", func(t *testing.T) {
 		t.Parallel()
 		// given

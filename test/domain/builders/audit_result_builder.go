@@ -40,7 +40,7 @@ func NewAuditResultBuilder() *AuditResultBuilder {
 				Enforcement:         "active",
 				HasNonFastForward:   true,
 				AllowedMergeMethods: entities.DesiredAllowedMergeMethods(),
-				TargetsMain:         true,
+				IncludedRefs:        []string{entities.BranchRef(entities.DesiredDefaultBranch)},
 				AdminBypass:         true,
 			},
 		},

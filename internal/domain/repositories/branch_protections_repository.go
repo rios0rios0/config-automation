@@ -15,7 +15,7 @@ var ErrRulesetNotFound = errors.New("ruleset not found")
 // BranchProtectionsRepository is the port for classic branch protection
 // and the `main-protection` ruleset. They live together because they
 // cover the same "protect the default branch" concern and are always
-// enforced as a pair by phase 4.
+// enforced as a pair by phase 4, on Repository.ProtectedBranch.
 type BranchProtectionsRepository interface {
 	// FindProtectionByBranch returns the protection state for
 	// owner/name@branch. BranchProtection.Available=false signals that
@@ -39,7 +39,8 @@ type BranchProtectionsRepository interface {
 
 	// CreateRuleset creates the `main-protection` ruleset with the
 	// policy-aligned body: enforcement=active, non_fast_forward and
-	// pull_request rules, targets refs/heads/main, RepositoryAdmin bypass.
+	// pull_request rules, the ruleset's IncludedRefs as its target (the
+	// repository's default branch), RepositoryAdmin bypass.
 	// Only valid when the repo has no ruleset of that name — GitHub
 	// rejects a duplicate name with 422, so a drifted ruleset must go
 	// through UpdateRuleset instead.

@@ -42,6 +42,13 @@ func (b *RepositoryBuilder) WithOwner(owner string) *RepositoryBuilder {
 	return b
 }
 
+// WithDefaultBranch sets the branch GitHub reports as the default, which
+// is the branch the policy protects; a fork may have no `main` at all.
+func (b *RepositoryBuilder) WithDefaultBranch(branch string) *RepositoryBuilder {
+	b.repo.DefaultBranch = branch
+	return b
+}
+
 func (b *RepositoryBuilder) AsPrivate() *RepositoryBuilder {
 	b.repo.Private = true
 	b.repo.Visibility = "private"

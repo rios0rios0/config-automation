@@ -82,7 +82,7 @@ func TestRulesetIsCompliant(t *testing.T) {
 			Enforcement:         "active",
 			HasNonFastForward:   true,
 			AllowedMergeMethods: entities.DesiredAllowedMergeMethods(),
-			TargetsMain:         true,
+			IncludedRefs:        []string{"refs/heads/main"},
 			AdminBypass:         true,
 		}
 	}
@@ -93,7 +93,7 @@ func TestRulesetIsCompliant(t *testing.T) {
 		ruleset := compliant()
 
 		// when
-		result := ruleset.IsCompliant()
+		result := ruleset.IsCompliant("main")
 
 		// then
 		assert.True(t, result)
@@ -107,7 +107,7 @@ func TestRulesetIsCompliant(t *testing.T) {
 		ruleset.AllowedMergeMethods = []string{"merge", "rebase"}
 
 		// when
-		result := ruleset.IsCompliant()
+		result := ruleset.IsCompliant("main")
 
 		// then
 		assert.False(t, result)
@@ -120,10 +120,36 @@ func TestRulesetIsCompliant(t *testing.T) {
 		ruleset.AllowedMergeMethods = nil
 
 		// when
-		result := ruleset.IsCompliant()
+		result := ruleset.IsCompliant("main")
 
 		// then
 		assert.False(t, result)
+	})
+
+	t.Run("should not be compliant when it targets main but the default branch is another", func(t *testing.T) {
+		t.Parallel()
+		// given — a fork whose default branch is `master` and has no `main`:
+		// a ruleset on refs/heads/main protects nothing there.
+		ruleset := compliant()
+
+		// when
+		result := ruleset.IsCompliant("master")
+
+		// then
+		assert.False(t, result)
+	})
+
+	t.Run("should be compliant when it targets a fork's own default branch", func(t *testing.T) {
+		t.Parallel()
+		// given
+		ruleset := compliant()
+		ruleset.IncludedRefs = []string{"refs/heads/reworked"}
+
+		// when
+		result := ruleset.IsCompliant("reworked")
+
+		// then
+		assert.True(t, result)
 	})
 
 	t.Run("should not be compliant when non_fast_forward is missing", func(t *testing.T) {
@@ -133,7 +159,7 @@ func TestRulesetIsCompliant(t *testing.T) {
 		ruleset.HasNonFastForward = false
 
 		// when
-		result := ruleset.IsCompliant()
+		result := ruleset.IsCompliant("main")
 
 		// then
 		assert.False(t, result)
@@ -163,5 +189,57 @@ func TestDesiredAllowedMergeMethods(t *testing.T) {
 
 		// then
 		assert.Equal(t, []string{"merge"}, entities.DesiredAllowedMergeMethods())
+	})
+}
+
+func TestRulesetTargetsBranch(t *testing.T) {
+	t.Parallel()
+
+	t.Run("should target the branch when its ref is included", func(t *testing.T) {
+		t.Parallel()
+		// given
+		ruleset := entities.Ruleset{IncludedRefs: []string{"refs/heads/master"}}
+
+		// when
+		result := ruleset.TargetsBranch("master")
+
+		// then
+		assert.True(t, result)
+	})
+
+	t.Run("should target any branch when the default-branch pattern is included", func(t *testing.T) {
+		t.Parallel()
+		// given — `~DEFAULT_BRANCH` follows the default branch under any name.
+		ruleset := entities.Ruleset{IncludedRefs: []string{entities.DefaultBranchRefPattern}}
+
+		// when
+		result := ruleset.TargetsBranch("reworked")
+
+		// then
+		assert.True(t, result)
+	})
+
+	t.Run("should not target the branch when only another ref is included", func(t *testing.T) {
+		t.Parallel()
+		// given
+		ruleset := entities.Ruleset{IncludedRefs: []string{"refs/heads/main"}}
+
+		// when
+		result := ruleset.TargetsBranch("master")
+
+		// then
+		assert.False(t, result)
+	})
+
+	t.Run("should not target the branch when the include list is empty", func(t *testing.T) {
+		t.Parallel()
+		// given
+		ruleset := entities.Ruleset{}
+
+		// when
+		result := ruleset.TargetsBranch("main")
+
+		// then
+		assert.False(t, result)
 	})
 }

@@ -9,9 +9,10 @@ import (
 )
 
 // ApplyBranchProtectionCommand runs phase 4: apply the classic branch
-// protection policy and the `main-protection` ruleset to every public
-// repo whose endpoints are available. Private repos and those where
-// protection is unavailable are skipped.
+// protection policy and the `main-protection` ruleset to the default
+// branch (Repository.ProtectedBranch) of every public repo whose
+// endpoints are available. Private repos and those where protection is
+// unavailable are skipped.
 type ApplyBranchProtectionCommand struct {
 	branchProtectionRepo repositories.BranchProtectionsRepository
 }
@@ -109,7 +110,7 @@ func (c ApplyBranchProtectionCommand) applyOne(
 		}
 		mutated = true
 	}
-	if audit.Ruleset == nil || !audit.Ruleset.IsCompliant() {
+	if audit.Ruleset == nil || !audit.Ruleset.IsCompliant(audit.Repository.ProtectedBranch()) {
 		if !c.applyRuleset(ctx, input, audit, listeners) {
 			return false
 		}
@@ -133,7 +134,7 @@ func (c ApplyBranchProtectionCommand) applyProtection(
 		ctx,
 		input.Owner,
 		audit.Repository.Name,
-		entities.DesiredDefaultBranch,
+		audit.Repository.ProtectedBranch(),
 		DesiredBranchProtection(),
 	)
 	if err != nil {
@@ -160,7 +161,7 @@ func (c ApplyBranchProtectionCommand) applySignatures(
 		ctx,
 		input.Owner,
 		audit.Repository.Name,
-		entities.DesiredDefaultBranch,
+		audit.Repository.ProtectedBranch(),
 	)
 	if err != nil {
 		listeners.OnError(audit.Repository.Name, fmt.Errorf("enabling required signatures: %w", err))
@@ -195,7 +196,7 @@ func (c ApplyBranchProtectionCommand) applyRuleset(
 			input.Owner,
 			audit.Repository.Name,
 			audit.Ruleset.ID,
-			DesiredRuleset(),
+			DesiredRuleset(audit.Repository.ProtectedBranch()),
 		)
 		if err != nil {
 			listeners.OnError(audit.Repository.Name, fmt.Errorf("updating ruleset: %w", err))
@@ -206,7 +207,7 @@ func (c ApplyBranchProtectionCommand) applyRuleset(
 			ctx,
 			input.Owner,
 			audit.Repository.Name,
-			DesiredRuleset(),
+			DesiredRuleset(audit.Repository.ProtectedBranch()),
 		)
 		if err != nil {
 			listeners.OnError(audit.Repository.Name, fmt.Errorf("creating ruleset: %w", err))
@@ -245,7 +246,12 @@ func DesiredBranchProtection() entities.BranchProtection {
 	}
 }
 
-// DesiredRuleset returns the canonical ruleset body. Admin bypass is
+// DesiredRuleset returns the canonical ruleset body for a repository
+// whose protected branch is `branch`. It names the branch explicitly
+// (`refs/heads/<branch>`) rather than GitHub's `~DEFAULT_BRANCH`
+// pattern, so the ruleset and classic branch protection always cover the
+// same named branch, and every repository already on `refs/heads/main`
+// keeps a byte-identical body. Admin bypass is
 // always included so the owner can force-push when they need to — which
 // also means the repository admin is not subject to the merge-method
 // restriction. GitHub scopes a bypass actor to the whole ruleset, not to
@@ -254,13 +260,13 @@ func DesiredBranchProtection() entities.BranchProtection {
 // binds every collaborator and every bot, and is a guardrail rather than
 // a lock for the owner — the same posture as branch protection here,
 // which runs with EnforceAdmins false.
-func DesiredRuleset() entities.Ruleset {
+func DesiredRuleset(branch string) entities.Ruleset {
 	return entities.Ruleset{
 		Name:                entities.DesiredRulesetName,
 		Enforcement:         "active",
 		HasNonFastForward:   true,
 		AllowedMergeMethods: entities.DesiredAllowedMergeMethods(),
-		TargetsMain:         true,
+		IncludedRefs:        []string{entities.BranchRef(branch)},
 		AdminBypass:         true,
 	}
 }
