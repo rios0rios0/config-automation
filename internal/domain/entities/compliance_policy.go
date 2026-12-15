@@ -66,6 +66,24 @@ const DesiredReviewCount = 1
 // switch.
 const DesiredForkActionsEnabled = false
 
+// DesiredForkActionsAllowlist lists the forks, by `owner/name`, that keep
+// GitHub Actions on despite DesiredForkActionsEnabled. A fork belongs here
+// only when it runs a workflow of our own and every workflow it inherited
+// from upstream has been disabled one by one (`disabled_manually`): the
+// switch the policy turns off is repository-wide, so it would stop our
+// workflow along with upstream's. Keeping the upstream workflows disabled
+// is then on whoever syncs the fork, because a workflow file upstream adds
+// later arrives enabled. Keyed by the qualified name because bare names
+// collide across owners. Returns a fresh map each call to keep the
+// allowlist immutable from call sites.
+func DesiredForkActionsAllowlist() map[string]struct{} {
+	return map[string]struct{}{
+		// Publishes the custom image to GHCR from `reworked`
+		// (`.github/workflows/publish-ghcr.yml`).
+		"rios0rios0/OmniRoute": {},
+	}
+}
+
 // DesiredAllowedMergeMethods is the policy for the ruleset's
 // pull_request rule: `main` accepts merge commits and nothing else.
 // This is where "no fast-forward merges" is actually enforced —

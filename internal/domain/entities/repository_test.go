@@ -90,3 +90,55 @@ func TestRepositoryProtectedBranch(t *testing.T) {
 		assert.Equal(t, entities.DesiredDefaultBranch, branch)
 	})
 }
+
+func TestRepositoryIsForkActionsAllowed(t *testing.T) {
+	t.Parallel()
+
+	t.Run("should allow a fork listed by owner and name", func(t *testing.T) {
+		t.Parallel()
+		// given — the allowlist currently holds rios0rios0/OmniRoute.
+		repo := builders.NewRepositoryBuilder().WithOwner("rios0rios0").WithName("OmniRoute").AsFork().Build()
+
+		// when
+		allowed := repo.IsForkActionsAllowed()
+
+		// then
+		assert.True(t, allowed)
+	})
+
+	t.Run("should not allow a fork of the same name under another owner", func(t *testing.T) {
+		t.Parallel()
+		// given — bare names collide across owners; only the listed one counts.
+		repo := builders.NewRepositoryBuilder().WithOwner("medhub-life").WithName("OmniRoute").AsFork().Build()
+
+		// when
+		allowed := repo.IsForkActionsAllowed()
+
+		// then
+		assert.False(t, allowed)
+	})
+
+	t.Run("should not allow a fork that is not listed", func(t *testing.T) {
+		t.Parallel()
+		// given
+		repo := builders.NewRepositoryBuilder().WithOwner("rios0rios0").WithName("forked").AsFork().Build()
+
+		// when
+		allowed := repo.IsForkActionsAllowed()
+
+		// then
+		assert.False(t, allowed)
+	})
+
+	t.Run("should not apply to a listed name that is not a fork", func(t *testing.T) {
+		t.Parallel()
+		// given — the allowlist is an exception to a fork rule only.
+		repo := builders.NewRepositoryBuilder().WithOwner("rios0rios0").WithName("OmniRoute").Build()
+
+		// when
+		allowed := repo.IsForkActionsAllowed()
+
+		// then
+		assert.False(t, allowed)
+	})
+}

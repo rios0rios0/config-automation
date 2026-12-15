@@ -28,8 +28,9 @@ func (a AuditResult) HasForcePushRuleset() bool {
 // audit. Fork and private carve-outs mirror the Python original:
 //
 //   - forks skip Dependabot and secret scanning (upstream syncs wipe them)
-//     and must instead keep GitHub Actions disabled; non-forks are not
-//     checked for Actions at all.
+//     and must instead keep GitHub Actions disabled, unless they are in
+//     DesiredForkActionsAllowlist; non-forks are not checked for Actions
+//     at all.
 //   - private repos on GitHub Free skip allow_auto_merge (silent noop),
 //     secret scanning, branch protection, and the ruleset.
 //   - the wiki setting is skipped for repos in DesiredWikiAllowlist.
@@ -111,10 +112,14 @@ func (a AuditResult) dependabotIssues() []string {
 }
 
 // actionsIssues enforces DesiredForkActionsEnabled. Only forks reach
-// here. An unreadable switch is reported as unknown rather than assumed
-// off — the same posture as dependabot_alerts, so an API outage or a
-// missing permission shows up as drift instead of as compliance.
+// here, and a fork in DesiredForkActionsAllowlist is not checked at all.
+// An unreadable switch is reported as unknown rather than assumed off —
+// the same posture as dependabot_alerts, so an API outage or a missing
+// permission shows up as drift instead of as compliance.
 func (a AuditResult) actionsIssues() []string {
+	if a.Repository.IsForkActionsAllowed() {
+		return nil
+	}
 	if a.Security.ActionsEnabled == nil {
 		return []string{"actions_enabled=unknown"}
 	}

@@ -160,6 +160,34 @@ func TestApplySecuritySettingsCommand(t *testing.T) {
 		assert.Equal(t, "actions_disabled", changes[0].Action)
 	})
 
+	t.Run("should call OnSkip without disabling Actions on a fork in the Actions allowlist", func(t *testing.T) {
+		t.Parallel()
+		// given — turning the switch off would stop the fork's own workflow too.
+		forkRepo := builders.NewRepositoryBuilder().WithOwner("rios0rios0").WithName("OmniRoute").AsFork().Build()
+		audit := builders.NewAuditResultBuilder().WithRepository(forkRepo).WithActionsEnabled(true).Build()
+		securityRepo := doubles.NewInMemorySecuritySettingsRepository()
+		command := commands.NewApplySecuritySettingsCommand(securityRepo)
+
+		// when
+		var reasons []string
+		var changes []commands.ApplySecuritySettingsChange
+		command.Execute(
+			context.TODO(),
+			commands.ApplySecuritySettingsInput{Owner: "rios0rios0", Audits: []entities.AuditResult{audit}},
+			commands.ApplySecuritySettingsListeners{
+				OnChange:  func(c commands.ApplySecuritySettingsChange) { changes = append(changes, c) },
+				OnSkip:    func(_, reason string) { reasons = append(reasons, reason) },
+				OnSuccess: func(_, _, _ int) {},
+				OnError:   func(_ string, err error) { t.Fatalf("unexpected error: %v", err) },
+			},
+		)
+
+		// then
+		assert.Empty(t, securityRepo.ActionsDisabled)
+		assert.Empty(t, changes)
+		assert.Equal(t, []string{"fork_actions_allowed"}, reasons)
+	})
+
 	t.Run("should not call DisableActions when a non-fork has Actions enabled", func(t *testing.T) {
 		t.Parallel()
 		// given — a compliant repo of our own: its workflows are ours and

@@ -134,6 +134,25 @@ func TestAuditResultComputeIssues(t *testing.T) {
 		assert.Empty(t, issues)
 	})
 
+	t.Run("should not flag actions_enabled on a fork in the Actions allowlist", func(t *testing.T) {
+		t.Parallel()
+		// given — a fork that runs a workflow of its own, with every upstream
+		// workflow disabled by hand: the repository-wide switch stays on.
+		forkRepo := builders.NewRepositoryBuilder().
+			WithOwner("rios0rios0").
+			WithName("OmniRoute").
+			AsFork().
+			WithCompliantSettings().
+			Build()
+		audit := builders.NewAuditResultBuilder().WithRepository(forkRepo).WithActionsEnabled(true).Build()
+
+		// when
+		issues := audit.ComputeIssues()
+
+		// then
+		assert.Empty(t, issues)
+	})
+
 	t.Run("should not check actions_enabled when the repo is not a fork", func(t *testing.T) {
 		t.Parallel()
 		// given — a repo of our own runs its workflows; Actions on is the
