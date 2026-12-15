@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"slices"
 	"strings"
 
 	"github.com/google/go-github/v93/github"
@@ -210,7 +211,7 @@ func mapRulesetToEntity(rs *github.RepositoryRuleset) entities.Ruleset {
 	entity.AdminBypass = hasAdminBypass(rs.BypassActors)
 	entity.HasNonFastForward = hasNonFastForwardRule(rs.Rules)
 	entity.AllowedMergeMethods = allowedMergeMethods(rs.Rules)
-	entity.TargetsMain = targetsMain(rs.Conditions)
+	entity.IncludedRefs = includedRefs(rs.Conditions)
 	return entity
 }
 
@@ -248,16 +249,15 @@ func allowedMergeMethods(rules *github.RepositoryRulesetRules) []string {
 	return methods
 }
 
-func targetsMain(conditions *github.RepositoryRulesetConditions) bool {
+// includedRefs reads the ref-name condition's include list verbatim.
+// Whether it covers the right branch is the domain's call
+// (entities.Ruleset.TargetsBranch): that depends on the repository's
+// default branch, which the ruleset body does not carry.
+func includedRefs(conditions *github.RepositoryRulesetConditions) []string {
 	if conditions == nil || conditions.RefName == nil {
-		return false
+		return nil
 	}
-	for _, include := range conditions.RefName.Include {
-		if include == "refs/heads/main" || include == "~DEFAULT_BRANCH" {
-			return true
-		}
-	}
-	return false
+	return slices.Clone(conditions.RefName.Include)
 }
 
 func buildRulesetRequest(ruleset entities.Ruleset) github.RepositoryRuleset {
@@ -279,12 +279,21 @@ func buildRulesetRequest(ruleset entities.Ruleset) github.RepositoryRuleset {
 		},
 		Conditions: &github.RepositoryRulesetConditions{
 			RefName: &github.RepositoryRulesetRefConditionParameters{
-				Include: []string{"refs/heads/" + entities.DesiredDefaultBranch},
+				Include: includeOrEmpty(ruleset.IncludedRefs),
 				Exclude: []string{},
 			},
 		},
 		Rules: buildRulesetRules(ruleset),
 	}
+}
+
+// includeOrEmpty copies the include list for a request body. A nil list
+// marshals as `null`, which the API rejects, so it becomes empty.
+func includeOrEmpty(refs []string) []string {
+	if refs == nil {
+		return []string{}
+	}
+	return slices.Clone(refs)
 }
 
 // buildRulesetRules assembles the two rules the policy carries:

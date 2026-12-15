@@ -40,6 +40,31 @@ func (r Repository) QualifiedName() string {
 	return r.Owner + "/" + r.Name
 }
 
+// ProtectedBranch returns the branch the compliance policy protects on
+// this repository: its default branch, whatever it is called. Our own
+// repositories use `main`, but a fork keeps its upstream's `master` or a
+// working branch of its own, and has no `main` at all — protecting
+// `main` there would PUT protection on a branch that does not exist.
+// DesiredDefaultBranch is the fallback only when GitHub reported no
+// default branch.
+func (r Repository) ProtectedBranch() string {
+	if r.DefaultBranch == "" {
+		return DesiredDefaultBranch
+	}
+	return r.DefaultBranch
+}
+
+// IsForkActionsAllowed reports whether this repository is a fork listed
+// in DesiredForkActionsAllowlist, which keeps GitHub Actions on to run a
+// workflow of its own. Matched on the qualified name, never the bare one.
+func (r Repository) IsForkActionsAllowed() bool {
+	if !r.Fork {
+		return false
+	}
+	_, allowed := DesiredForkActionsAllowlist()[r.QualifiedName()]
+	return allowed
+}
+
 // IsForkOrArchived reports whether this repo is effectively excluded from
 // Dependabot / secret scanning enforcement because upstream syncs wipe the
 // state (fork) or the repo is frozen (archived).

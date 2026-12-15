@@ -80,7 +80,9 @@ func (c ApplySecuritySettingsCommand) Execute(
 }
 
 // applyFork enforces the one security rule a fork is subject to: GitHub
-// Actions must be off (entities.DesiredForkActionsEnabled). Secret
+// Actions must be off (entities.DesiredForkActionsEnabled), unless the
+// fork is in entities.DesiredForkActionsAllowlist, whose own workflow the
+// repository-wide switch would stop too. Secret
 // scanning and Dependabot are left alone, matching the carve-out in
 // AuditResult.ComputeIssues — an upstream sync wipes them, so enforcing
 // them there only churns. An unknown switch is enforced, not trusted,
@@ -92,6 +94,12 @@ func (c ApplySecuritySettingsCommand) applyFork(
 	audit entities.AuditResult,
 	listeners ApplySecuritySettingsListeners,
 ) int {
+	if audit.Repository.IsForkActionsAllowed() {
+		if listeners.OnSkip != nil {
+			listeners.OnSkip(audit.Repository.Name, "fork_actions_allowed")
+		}
+		return 0
+	}
 	if audit.Security.IsActionsDisabled() {
 		if listeners.OnSkip != nil {
 			listeners.OnSkip(audit.Repository.Name, "fork")

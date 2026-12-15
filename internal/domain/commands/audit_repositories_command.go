@@ -111,11 +111,14 @@ func (c AuditRepositoriesCommand) auditOne(
 		return entities.AuditResult{Repository: detailed, AuditError: fmt.Sprintf("security: %s", err.Error())}
 	}
 
+	// The default branch, not a literal `main`: a fork without `main`
+	// would otherwise read as unprotected forever, and phase 4 would PUT
+	// protection on a branch that does not exist.
 	protection, err := c.branchProtectionRepo.FindProtectionByBranch(
 		ctx,
 		owner,
 		detailed.Name,
-		entities.DesiredDefaultBranch,
+		detailed.ProtectedBranch(),
 	)
 	if err != nil {
 		return entities.AuditResult{

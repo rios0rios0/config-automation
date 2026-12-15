@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 
 	"github.com/rios0rios0/config-automation/internal/domain/commands"
 	"github.com/rios0rios0/config-automation/internal/domain/entities"
@@ -42,6 +43,64 @@ func TestApplyBranchProtectionCommand(t *testing.T) {
 		assert.Contains(t, protectionRepo.RulesetsCreated, audit.Repository.Name)
 	})
 
+	t.Run("should protect a fork's own default branch when it has no main", func(t *testing.T) {
+		t.Parallel()
+		// given — a fork whose default branch is a working branch of its own;
+		// `main` does not exist there, so a PUT on it would 404.
+		fork := builders.NewRepositoryBuilder().WithName("forked").AsFork().WithDefaultBranch("reworked").Build()
+		audit := builders.NewAuditResultBuilder().
+			WithRepository(fork).
+			WithBranchProtection(entities.BranchProtection{Available: true, Enabled: false}).
+			WithoutRuleset().
+			Build()
+		protectionRepo := doubles.NewInMemoryBranchProtectionsRepository()
+		command := commands.NewApplyBranchProtectionCommand(protectionRepo)
+
+		// when
+		command.Execute(
+			context.TODO(),
+			commands.ApplyBranchProtectionInput{Owner: "rios0rios0", Audits: []entities.AuditResult{audit}},
+			commands.ApplyBranchProtectionListeners{
+				OnSuccess: func(_, _ int) {},
+				OnError:   func(_ string, err error) { t.Fatalf("unexpected error: %v", err) },
+			},
+		)
+
+		// then
+		assert.Equal(t, []string{"reworked"}, protectionRepo.ProtectedBranches)
+		assert.Equal(t, []string{"reworked"}, protectionRepo.SignedBranches)
+		require.Len(t, protectionRepo.SavedRulesets, 1)
+		assert.Equal(t, []string{"refs/heads/reworked"}, protectionRepo.SavedRulesets[0].IncludedRefs)
+	})
+
+	t.Run("should rewrite a ruleset left on main when the default branch is another", func(t *testing.T) {
+		t.Parallel()
+		// given — protection is already in place on `master`; only the
+		// ruleset still points at a `main` the repository does not have.
+		fork := builders.NewRepositoryBuilder().WithName("forked").AsFork().WithDefaultBranch("master").Build()
+		onMain := commands.DesiredRuleset("main")
+		onMain.ID = 4242
+		audit := builders.NewAuditResultBuilder().WithRepository(fork).WithRuleset(&onMain).Build()
+		protectionRepo := doubles.NewInMemoryBranchProtectionsRepository()
+		command := commands.NewApplyBranchProtectionCommand(protectionRepo)
+
+		// when
+		command.Execute(
+			context.TODO(),
+			commands.ApplyBranchProtectionInput{Owner: "rios0rios0", Audits: []entities.AuditResult{audit}},
+			commands.ApplyBranchProtectionListeners{
+				OnSuccess: func(_, _ int) {},
+				OnError:   func(_ string, err error) { t.Fatalf("unexpected error: %v", err) },
+			},
+		)
+
+		// then
+		assert.Empty(t, protectionRepo.ProtectedBranches, "protection was already compliant")
+		assert.Equal(t, []string{fork.Name}, protectionRepo.RulesetsUpdated)
+		require.Len(t, protectionRepo.SavedRulesets, 1)
+		assert.Equal(t, []string{"refs/heads/master"}, protectionRepo.SavedRulesets[0].IncludedRefs)
+	})
+
 	t.Run("should update the ruleset in place when a drifted one already exists", func(t *testing.T) {
 		t.Parallel()
 		// given — the shape every already-hardened repo is in after a policy
@@ -52,7 +111,7 @@ func TestApplyBranchProtectionCommand(t *testing.T) {
 			Name:              entities.DesiredRulesetName,
 			Enforcement:       "active",
 			HasNonFastForward: true,
-			TargetsMain:       true,
+			IncludedRefs:      []string{"refs/heads/main"},
 			AdminBypass:       true,
 		}
 		audit := builders.NewAuditResultBuilder().WithRuleset(drifted).Build()

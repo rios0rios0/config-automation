@@ -134,6 +134,25 @@ func TestAuditResultComputeIssues(t *testing.T) {
 		assert.Empty(t, issues)
 	})
 
+	t.Run("should not flag actions_enabled on a fork in the Actions allowlist", func(t *testing.T) {
+		t.Parallel()
+		// given — a fork that runs a workflow of its own, with every upstream
+		// workflow disabled by hand: the repository-wide switch stays on.
+		forkRepo := builders.NewRepositoryBuilder().
+			WithOwner("rios0rios0").
+			WithName("OmniRoute").
+			AsFork().
+			WithCompliantSettings().
+			Build()
+		audit := builders.NewAuditResultBuilder().WithRepository(forkRepo).WithActionsEnabled(true).Build()
+
+		// when
+		issues := audit.ComputeIssues()
+
+		// then
+		assert.Empty(t, issues)
+	})
+
 	t.Run("should not check actions_enabled when the repo is not a fork", func(t *testing.T) {
 		t.Parallel()
 		// given — a repo of our own runs its workflows; Actions on is the
@@ -188,7 +207,7 @@ func TestAuditResultComputeIssues(t *testing.T) {
 				Enforcement:         "active",
 				HasNonFastForward:   true,
 				AllowedMergeMethods: []string{"merge", "rebase"},
-				TargetsMain:         true,
+				IncludedRefs:        []string{"refs/heads/main"},
 				AdminBypass:         true,
 			}).
 			Build()
@@ -209,7 +228,7 @@ func TestAuditResultComputeIssues(t *testing.T) {
 				Name:              entities.DesiredRulesetName,
 				Enforcement:       "active",
 				HasNonFastForward: true,
-				TargetsMain:       true,
+				IncludedRefs:      []string{"refs/heads/main"},
 				AdminBypass:       true,
 			}).
 			Build()
@@ -219,6 +238,56 @@ func TestAuditResultComputeIssues(t *testing.T) {
 
 		// then
 		assert.Contains(t, issues, "ruleset_allowed_merge_methods=rule_missing(want merge)")
+	})
+
+	t.Run("should flag the ruleset target when it does not cover the default branch", func(t *testing.T) {
+		t.Parallel()
+		// given — a fork that kept upstream's `master` and has no `main`, with
+		// a ruleset left on refs/heads/main: compliant by every other rule,
+		// and protecting nothing.
+		forkRepo := builders.NewRepositoryBuilder().
+			WithName("forked").
+			AsFork().
+			WithDefaultBranch("master").
+			WithCompliantSettings().
+			Build()
+		audit := builders.NewAuditResultBuilder().WithRepository(forkRepo).WithActionsEnabled(false).Build()
+
+		// when
+		issues := audit.ComputeIssues()
+
+		// then
+		assert.Equal(t, []string{"ruleset_target=refs/heads/main(want refs/heads/master)"}, issues)
+	})
+
+	t.Run("should return no issues when the ruleset targets a fork's own default branch", func(t *testing.T) {
+		t.Parallel()
+		// given
+		forkRepo := builders.NewRepositoryBuilder().
+			WithName("forked").
+			AsFork().
+			WithDefaultBranch("reworked").
+			WithCompliantSettings().
+			Build()
+		audit := builders.NewAuditResultBuilder().
+			WithRepository(forkRepo).
+			WithActionsEnabled(false).
+			WithRuleset(&entities.Ruleset{
+				ID:                  1,
+				Name:                entities.DesiredRulesetName,
+				Enforcement:         "active",
+				HasNonFastForward:   true,
+				AllowedMergeMethods: entities.DesiredAllowedMergeMethods(),
+				IncludedRefs:        []string{"refs/heads/reworked"},
+				AdminBypass:         true,
+			}).
+			Build()
+
+		// when
+		issues := audit.ComputeIssues()
+
+		// then
+		assert.Empty(t, issues)
 	})
 
 	t.Run("should skip ruleset merge methods on private repos", func(t *testing.T) {

@@ -59,7 +59,7 @@ func TestGoGithubBranchProtectionsRepositoryCreateRuleset(t *testing.T) {
 		repository := infra.NewGoGithubBranchProtectionsRepository(client)
 
 		// when
-		err := repository.CreateRuleset(context.Background(), "rios0rios0", "example", commands.DesiredRuleset())
+		err := repository.CreateRuleset(context.Background(), "rios0rios0", "example", commands.DesiredRuleset("main"))
 
 		// then
 		require.NoError(t, err)
@@ -85,7 +85,7 @@ func TestGoGithubBranchProtectionsRepositoryCreateRuleset(t *testing.T) {
 		repository := infra.NewGoGithubBranchProtectionsRepository(client)
 
 		// when
-		err := repository.CreateRuleset(context.Background(), "rios0rios0", "example", commands.DesiredRuleset())
+		err := repository.CreateRuleset(context.Background(), "rios0rios0", "example", commands.DesiredRuleset("main"))
 
 		// then
 		require.NoError(t, err)
@@ -106,7 +106,7 @@ func TestGoGithubBranchProtectionsRepositoryCreateRuleset(t *testing.T) {
 		repository := infra.NewGoGithubBranchProtectionsRepository(client)
 
 		// when
-		err := repository.CreateRuleset(context.Background(), "rios0rios0", "example", commands.DesiredRuleset())
+		err := repository.CreateRuleset(context.Background(), "rios0rios0", "example", commands.DesiredRuleset("main"))
 
 		// then
 		require.NoError(t, err)
@@ -133,6 +133,33 @@ func TestGoGithubBranchProtectionsRepositoryCreateRuleset(t *testing.T) {
 		assert.Equal(t, "always", actor["bypass_mode"])
 	})
 
+	t.Run("should target the ref of the branch it is given when it is not main", func(t *testing.T) {
+		t.Parallel()
+		// given — a fork whose default branch is `master`.
+		var captured []byte
+		client := newCapturingClient(t, &captured, http.MethodPost, "/api/v3/repos/rios0rios0/example/rulesets")
+		repository := infra.NewGoGithubBranchProtectionsRepository(client)
+
+		// when
+		err := repository.CreateRuleset(
+			context.Background(),
+			"rios0rios0",
+			"example",
+			commands.DesiredRuleset("master"),
+		)
+
+		// then
+		require.NoError(t, err)
+
+		var body map[string]any
+		require.NoError(t, json.Unmarshal(captured, &body))
+		conditions, ok := body["conditions"].(map[string]any)
+		require.True(t, ok)
+		refName, ok := conditions["ref_name"].(map[string]any)
+		require.True(t, ok)
+		assert.Equal(t, []any{"refs/heads/master"}, refName["include"])
+	})
+
 	t.Run("should omit the pull_request rule when the policy sets no merge methods", func(t *testing.T) {
 		t.Parallel()
 		// given — a nil list means "no pull_request rule", which must not
@@ -141,7 +168,7 @@ func TestGoGithubBranchProtectionsRepositoryCreateRuleset(t *testing.T) {
 		client := newCapturingClient(t, &captured, http.MethodPost, "/api/v3/repos/rios0rios0/example/rulesets")
 		repository := infra.NewGoGithubBranchProtectionsRepository(client)
 
-		ruleset := commands.DesiredRuleset()
+		ruleset := commands.DesiredRuleset("main")
 		ruleset.AllowedMergeMethods = nil
 
 		// when
@@ -164,7 +191,7 @@ func TestGoGithubBranchProtectionsRepositoryCreateRuleset(t *testing.T) {
 }
 
 // realRulesetResponse is the body GitHub actually returned for a ruleset
-// created with DesiredRuleset() — captured from a live probe against
+// created with DesiredRuleset("main") — captured from a live probe against
 // rios0rios0/config-automation. Note `require_extra_approval_for_unattributed_changes`,
 // which GitHub defaults in without the client sending it: the read path
 // must tolerate parameters it never wrote.
@@ -237,9 +264,33 @@ func TestGoGithubBranchProtectionsRepositoryFindRulesetByName(t *testing.T) {
 		require.NotNil(t, ruleset)
 		assert.Equal(t, []string{"merge"}, ruleset.AllowedMergeMethods)
 		assert.True(t, ruleset.HasNonFastForward)
-		assert.True(t, ruleset.TargetsMain)
+		assert.Equal(t, []string{"refs/heads/main"}, ruleset.IncludedRefs)
 		assert.True(t, ruleset.AdminBypass)
-		assert.True(t, ruleset.IsCompliant(), "a ruleset created by DesiredRuleset must audit as compliant")
+		assert.True(t, ruleset.IsCompliant("main"), "a ruleset created by DesiredRuleset must audit as compliant")
+	})
+
+	t.Run("should read the include list verbatim when it uses the default-branch pattern", func(t *testing.T) {
+		t.Parallel()
+		// given — a ruleset someone set to `~DEFAULT_BRANCH` by hand. The
+		// adapter cannot judge the target (it does not know the default
+		// branch), so it must hand the list over untouched.
+		detail := strings.Replace(
+			realRulesetResponse,
+			`"include": ["refs/heads/main"]`,
+			`"include": ["~DEFAULT_BRANCH"]`,
+			1,
+		)
+		repository := infra.NewGoGithubBranchProtectionsRepository(newRulesetServer(t, detail))
+
+		// when
+		ruleset, err := repository.FindRulesetByName(
+			context.Background(), "rios0rios0", "config-automation", entities.DesiredRulesetName)
+
+		// then
+		require.NoError(t, err)
+		require.NotNil(t, ruleset)
+		assert.Equal(t, []string{entities.DefaultBranchRefPattern}, ruleset.IncludedRefs)
+		assert.True(t, ruleset.IsCompliant("reworked"), "the pattern covers the default branch under any name")
 	})
 
 	t.Run("should report nil merge methods when the ruleset has no pull_request rule", func(t *testing.T) {
@@ -266,7 +317,7 @@ func TestGoGithubBranchProtectionsRepositoryFindRulesetByName(t *testing.T) {
 		require.NotNil(t, ruleset)
 		assert.Nil(t, ruleset.AllowedMergeMethods)
 		assert.True(t, ruleset.HasNonFastForward, "force-push protection is present and must not mask the gap")
-		assert.False(t, ruleset.IsCompliant())
+		assert.False(t, ruleset.IsCompliant("main"))
 	})
 }
 
@@ -283,7 +334,7 @@ func TestGoGithubBranchProtectionsRepositoryUpdateRuleset(t *testing.T) {
 
 		// when
 		err := repository.UpdateRuleset(
-			context.Background(), "rios0rios0", "example", 4242, commands.DesiredRuleset())
+			context.Background(), "rios0rios0", "example", 4242, commands.DesiredRuleset("main"))
 
 		// then
 		require.NoError(t, err)

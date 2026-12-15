@@ -432,8 +432,15 @@ The CLI follows the 5-phase compliance model:
   whose switch is on as `actions_enabled=true(want false)` (or `actions_enabled=unknown` when the
   switch could not be read, which is drift to look at rather than compliance), `--dry-run` shows it as
   `actions_disabled`, and phase 3 turns it off. Repositories of our own are never checked: their
-  workflows are ours.
-- **Phase 4** (`--phase 4`) — applies branch protection and the `main-protection` ruleset.
+  workflows are ours. The one exception among forks is `DesiredForkActionsAllowlist()`, keyed by
+  `owner/name`: a fork that runs a workflow of its own (`rios0rios0/OmniRoute` publishes its image to
+  GHCR) keeps the switch on, because turning it off would stop that workflow too. Every workflow it
+  inherited from upstream is disabled one by one instead, and a workflow upstream adds later arrives
+  enabled, so whoever syncs such a fork disables it again.
+- **Phase 4** (`--phase 4`) — applies branch protection and the `main-protection` ruleset to each repository's
+  default branch. That is `main` on every repository of our own, but a fork keeps its upstream's `master` or a
+  working branch of its own, so the audit and phase 4 never assume `main`: the ruleset names the default branch
+  as `refs/heads/<branch>` and is also accepted when it targets `~DEFAULT_BRANCH`.
 - **Phase 5** (`--phase 5`) — re-audits and diffs against the phase-1 snapshot.
 - **`--dry-run`** — runs phases 1-4 with no side effects; prints "would apply" for every mutation.
 

@@ -1,0 +1,3 @@
+kind: 'Added'
+body: 'added `DesiredForkActionsAllowlist()` to `harden-repos`, keyed by `owner/name`: a fork in it keeps GitHub Actions on to run a workflow of its own (`rios0rios0/OmniRoute` publishes its image to GHCR), so the audit does not report `actions_enabled` for it and phase 3 skips it as `fork_actions_allowed`, while every other fork still has Actions disabled'
+time: '2026-12-15T00:08:22.186094488Z'
