@@ -31,6 +31,8 @@ func (a AuditResult) HasForcePushRuleset() bool {
 //     and must instead keep GitHub Actions disabled, unless they are in
 //     DesiredForkActionsAllowlist; non-forks are not checked for Actions
 //     at all.
+//   - immutable releases are required on every non-fork, public or
+//     private (DesiredImmutableReleases); forks are not checked.
 //   - private repos on GitHub Free skip allow_auto_merge (silent noop),
 //     secret scanning, branch protection, and the ruleset.
 //   - the wiki setting is skipped for repos in DesiredWikiAllowlist.
@@ -45,6 +47,7 @@ func (a AuditResult) ComputeIssues() []string {
 		issues = append(issues, a.actionsIssues()...)
 	} else {
 		issues = append(issues, a.dependabotIssues()...)
+		issues = append(issues, a.immutableReleasesIssues()...)
 	}
 
 	// Public-only enforcement: secret scanning, branch protection, ruleset.
@@ -124,6 +127,17 @@ func (a AuditResult) actionsIssues() []string {
 		return []string{"actions_enabled=unknown"}
 	}
 	return checkSetting("actions_enabled", *a.Security.ActionsEnabled, DesiredForkActionsEnabled, false)
+}
+
+// immutableReleasesIssues enforces DesiredImmutableReleases. Only
+// non-forks reach here, private ones included: the setting is not a
+// public-only feature. An unreadable setting is reported as unknown
+// rather than assumed on, the same posture as dependabot_alerts.
+func (a AuditResult) immutableReleasesIssues() []string {
+	if a.Security.ImmutableReleases == nil {
+		return []string{"immutable_releases=unknown"}
+	}
+	return checkSetting("immutable_releases", *a.Security.ImmutableReleases, DesiredImmutableReleases, false)
 }
 
 func (a AuditResult) secretScanningIssues() []string {

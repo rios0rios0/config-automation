@@ -108,6 +108,8 @@ func diffSecurity(before, after entities.AuditResult) []ComplianceDiff {
 		before.Security.DependabotUpdates, after.Security.DependabotUpdates)
 	diffs = appendStringDiff(diffs, name, "actions_enabled",
 		before.Security.ActionsState(), after.Security.ActionsState())
+	diffs = appendStringDiff(diffs, name, "immutable_releases",
+		before.Security.ImmutableReleasesState(), after.Security.ImmutableReleasesState())
 	return diffs
 }
 

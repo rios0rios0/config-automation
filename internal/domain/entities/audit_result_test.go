@@ -332,4 +332,66 @@ func TestAuditResultComputeIssues(t *testing.T) {
 		// then
 		assert.Contains(t, issues, "dependabot_alerts=unknown")
 	})
+
+	t.Run("should flag immutable_releases when a repo of our own has them off", func(t *testing.T) {
+		t.Parallel()
+		// given — compliant in every other way.
+		audit := builders.NewAuditResultBuilder().WithImmutableReleases(false).Build()
+
+		// when
+		issues := audit.ComputeIssues()
+
+		// then
+		assert.Equal(t, []string{"immutable_releases=false(want true)"}, issues)
+	})
+
+	t.Run("should flag immutable_releases on a private repo too", func(t *testing.T) {
+		t.Parallel()
+		// given — unlike secret scanning, branch protection, and the
+		// ruleset, the setting is not carved out of private repos.
+		privateRepo := builders.NewRepositoryBuilder().
+			WithName("closed").
+			AsPrivate().
+			WithSettings(entities.DesiredRepoSettings()).
+			Build()
+		audit := builders.NewAuditResultBuilder().
+			WithRepository(privateRepo).
+			WithImmutableReleases(false).
+			Build()
+
+		// when
+		issues := audit.ComputeIssues()
+
+		// then
+		assert.Equal(t, []string{"immutable_releases=false(want true)"}, issues)
+	})
+
+	t.Run("should report immutable_releases=unknown when the setting could not be read", func(t *testing.T) {
+		t.Parallel()
+		// given
+		audit := builders.NewAuditResultBuilder().WithImmutableReleasesUnknown().Build()
+
+		// when
+		issues := audit.ComputeIssues()
+
+		// then
+		assert.Equal(t, []string{"immutable_releases=unknown"}, issues)
+	})
+
+	t.Run("should not check immutable_releases on a fork", func(t *testing.T) {
+		t.Parallel()
+		// given — a fork's release flow is its upstream's.
+		forkRepo := builders.NewRepositoryBuilder().WithName("forked").AsFork().WithCompliantSettings().Build()
+		audit := builders.NewAuditResultBuilder().
+			WithRepository(forkRepo).
+			WithActionsEnabled(false).
+			WithImmutableReleases(false).
+			Build()
+
+		// when
+		issues := audit.ComputeIssues()
+
+		// then
+		assert.Empty(t, issues)
+	})
 }

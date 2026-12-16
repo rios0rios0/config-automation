@@ -36,11 +36,11 @@ jobs:
             audit_secret: 'AUDIT_PREFY_TOKEN'
     env:
       # The audit reads what only a repository administrator can: branch protection,
-      # rulesets, `security_and_analysis`, the Actions switch, webhooks. Those admin reads
-      # cannot run as `rios0rios0-bot`, which holds the shared automation tokens (`secret`)
-      # as a Write collaborator or member. So the audit runs on the owner's own read-only
-      # fine-grained PAT (`audit_secret`; for an organization, one of its administrators'):
-      # `Administration`, `Metadata`, `Webhooks`, `Dependabot alerts` and
+      # rulesets, `security_and_analysis`, the Actions switch, immutable releases, webhooks.
+      # Those admin reads cannot run as `rios0rios0-bot`, which holds the shared automation
+      # tokens (`secret`) as a Write collaborator or member. So the audit runs on the owner's
+      # own read-only fine-grained PAT (`audit_secret`; for an organization, one of its
+      # administrators'): `Administration`, `Metadata`, `Webhooks`, `Dependabot alerts` and
       # `Secret scanning alerts`, all read, and nothing it could write with. It is exposed as
       # GH_TOKEN for the Go client's HTTP calls (and the pagination logic in the list endpoint).
       #

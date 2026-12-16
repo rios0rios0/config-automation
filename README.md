@@ -14,7 +14,7 @@ The CLI takes its owners from the `HARDEN_OWNER` environment variable, a comma-s
 
 ## Features
 
-- **Repo compliance audit** — daily cron that fails CI if any repo in any configured owner drifts from the hardening policy (Dependabot, secret scanning, push protection, branch protection, `main-protection` ruleset, merge settings, wiki/projects flags, and GitHub Actions disabled on forks).
+- **Repo compliance audit** — daily cron that fails CI if any repo in any configured owner drifts from the hardening policy (Dependabot, secret scanning, push protection, immutable releases, branch protection, `main-protection` ruleset, merge settings, wiki/projects flags, and GitHub Actions disabled on forks).
 - **Config and docs refresh** — weekly matrix job that runs Claude Code prompt-audit and refresh against eligible non-fork, non-archived, non-disabled repos, updates the in-scope configuration and documentation files only when they've drifted, records the change using the repository's changelog convention, and opens a single PR per repo. `AGENTS.md` is each repository's instruction file, with a one-line `CLAUDE.md` importing it; the refresh moves legacy `CLAUDE.md` guidance into that layout, then audits and refines `AGENTS.md` alongside existing skills and references, agents, custom commands, README, and CONTRIBUTING. It also keeps the [shared ignore rules](#shared-ignore-rules) of [`pipelines`](https://github.com/rios0rios0/pipelines) in each repository's `.gitignore`. Exact paths are discovered separately for each repository. The whole refresh is the `refresh-docs` Go CLI, so the same code runs on GitHub (this repository's workflow) and on Azure DevOps (a [jobs template](#running-on-azure-devops) another organization pins).
 - **Sonar analysis policy** — daily job that applies the fleet's SonarQube Cloud analysis policy to every project of the `rios0rios0` organization: it adds the `sonar.issue.ignore.multicriteria` pairs the fleet needs and triages the findings those rules already raised. Today the policy silences `githubactions:S7637` ("use a full commit SHA") on YAML, because every repository calls the shared CI as `uses: rios0rios0/pipelines/.github/workflows/<name>.yaml@main` and that floating reference is deliberate.
 - **Release reconciliation** — weekly job that diffs every repo's released `CHANGELOG.md` versions against its git tags and re-pushes a missing tag at its bump commit, re-triggering the [`pipelines`](https://github.com/rios0rios0/pipelines) tag-push delivery path to recover a "bumped but never released" gap (a bump whose `main` run failed the quality gate). It pushes only a version above the repository's highest SemVer tag, because a tag push deploys: a lower version is a bump a later release superseded, and is skipped and logged. Delegates detection to the single-sourced pipelines primitive and reuses the same per-owner refresh PATs — no new secret required.
@@ -55,15 +55,16 @@ not start the delivery workflow.
   a fine-grained personal access tokens if the token's lifetime is greater than 366 days`.
 
 The audit reads what only a repository administrator can — branch protection, rulesets,
-`security_and_analysis`, webhooks — so it cannot run as the bot. Each owner's audit token is the
+`security_and_analysis`, immutable releases, webhooks — so it cannot run as the bot. Each owner's audit token is the
 owner's own fine-grained PAT (for an organization, one of its administrators'), scoped to all the
 owner's repositories, lasting 366 days or less, and read-only:
 
 - `Administration: read`, `Metadata: read`, `Webhooks: read`, `Dependabot alerts: read` and
   `Secret scanning alerts: read`. `Administration: read` also covers the per-repository GitHub
-  Actions switch (`GET /repos/{owner}/{repo}/actions/permissions`) that the forks rule audits;
-  flipping that switch is phase 3, which — like every other apply phase — only runs locally and
-  needs `Administration: write`.
+  Actions switch (`GET /repos/{owner}/{repo}/actions/permissions`) that the forks rule audits, and
+  the immutable releases setting (`GET /repos/{owner}/{repo}/immutable-releases`); changing either
+  is phase 3, which — like every other apply phase — only runs locally and needs
+  `Administration: write`.
 
 GitHub's REST API shows a repository's merge settings only to a token that can push, so the audit
 reads them through GraphQL, which shows them to any token that can read the repository: a read-only
@@ -469,8 +470,19 @@ The CLI follows the 5-phase compliance model:
   button is left visible but must not be used: it fast-forwards and drops the merge commit. GitHub has
   no single "semi-linear merge" option the way Azure DevOps does, so the policy removes the buttons
   that break the shape instead of selecting one.
-- **Phase 3** (`--phase 3`) — applies security settings (Dependabot, secret scanning, push protection) and
-  disables GitHub Actions on forks.
+- **Phase 3** (`--phase 3`) — applies security settings (Dependabot, secret scanning, push protection,
+  immutable releases) and disables GitHub Actions on forks.
+
+  **Immutable releases** are required on every repository of our own, public or private: once a
+  release is published, GitHub refuses to replace or delete its assets and to move or delete its tag.
+  GitHub applies the setting only to releases published after it is turned on, so the policy covers
+  repositories without releases too — a new repository gets it from phase 3 before its first release.
+  The audit reports `immutable_releases=false(want true)` (or `immutable_releases=unknown` when the
+  setting could not be read) and phase 3 turns it on with `PUT /repos/{owner}/{repo}/immutable-releases`,
+  after the Dependabot steps. A release flow that uploads assets after publishing fails once the setting
+  is on, so the shared pipelines publish last: `go-binary.yaml` of `rios0rios0/pipelines` creates the
+  release as a draft, attaches and attests every asset, then publishes. Forks are not checked: they
+  publish no release of ours, and the release flow a fork carries is its upstream's.
 
   Forks are exempt from Dependabot and secret scanning — an upstream sync wipes them — and are instead
   required to keep the repository-level **GitHub Actions switch off**: a fork carries the upstream's

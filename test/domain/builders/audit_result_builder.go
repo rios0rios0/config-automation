@@ -16,6 +16,7 @@ func NewAuditResultBuilder() *AuditResultBuilder {
 	// A repo of our own runs its workflows, so the compliant default keeps
 	// Actions on; the policy only bites on forks (see WithActionsEnabled).
 	actions := true
+	immutable := entities.DesiredImmutableReleases
 	return &AuditResultBuilder{
 		audit: entities.AuditResult{
 			Repository: NewRepositoryBuilder().WithCompliantSettings().Build(),
@@ -25,6 +26,7 @@ func NewAuditResultBuilder() *AuditResultBuilder {
 				DependabotAlerts:  &alerts,
 				DependabotUpdates: true,
 				ActionsEnabled:    &actions,
+				ImmutableReleases: &immutable,
 			},
 			BranchProtection: entities.BranchProtection{
 				Available:              true,
@@ -69,6 +71,21 @@ func (b *AuditResultBuilder) WithActionsEnabled(enabled bool) *AuditResultBuilde
 // audit must report rather than treat as disabled.
 func (b *AuditResultBuilder) WithActionsUnknown() *AuditResultBuilder {
 	b.audit.Security.ActionsEnabled = nil
+	return b
+}
+
+// WithImmutableReleases pins the immutable releases setting to a known
+// state. Call it after WithSecurity, which replaces the whole security
+// snapshot.
+func (b *AuditResultBuilder) WithImmutableReleases(enabled bool) *AuditResultBuilder {
+	b.audit.Security.ImmutableReleases = &enabled
+	return b
+}
+
+// WithImmutableReleasesUnknown mimics a read of the setting that failed,
+// which the audit must report rather than treat as on or off.
+func (b *AuditResultBuilder) WithImmutableReleasesUnknown() *AuditResultBuilder {
+	b.audit.Security.ImmutableReleases = nil
 	return b
 }
 

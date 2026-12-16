@@ -17,12 +17,14 @@ type InMemorySecuritySettingsRepository struct {
 	AutomatedSecurityFixesEnabled []string
 	SecretScanningEnabled         []string
 	ActionsDisabled               []string
+	ImmutableReleasesEnabled      []string
 
-	ErrorOnFind                 error
-	ErrorOnEnableAlerts         error
-	ErrorOnEnableFixes          error
-	ErrorOnEnableSecretScanning error
-	ErrorOnDisableActions       error
+	ErrorOnFind                    error
+	ErrorOnEnableAlerts            error
+	ErrorOnEnableFixes             error
+	ErrorOnEnableSecretScanning    error
+	ErrorOnDisableActions          error
+	ErrorOnEnableImmutableReleases error
 }
 
 // NewInMemorySecuritySettingsRepository builds the double.
@@ -80,6 +82,14 @@ func (r *InMemorySecuritySettingsRepository) DisableActions(_ context.Context, _
 		return r.ErrorOnDisableActions
 	}
 	r.ActionsDisabled = append(r.ActionsDisabled, name)
+	return nil
+}
+
+func (r *InMemorySecuritySettingsRepository) EnableImmutableReleases(_ context.Context, _, name string) error {
+	if r.ErrorOnEnableImmutableReleases != nil {
+		return r.ErrorOnEnableImmutableReleases
+	}
+	r.ImmutableReleasesEnabled = append(r.ImmutableReleasesEnabled, name)
 	return nil
 }
 

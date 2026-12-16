@@ -25,7 +25,7 @@ const (
 	exitUsageError         = 2
 	secretColumnWidth      = 7
 	mergeMethodColumnWidth = 8
-	tableWidth             = 178
+	tableWidth             = 186
 	repoColumnWidth        = 48
 )
 
@@ -347,12 +347,13 @@ func runPhase3(ctx context.Context, set commandSet, owners []string, repoFilter 
 					fieldReason: reason,
 				}).Info("skipped")
 			},
-			OnSuccess: func(secretScanning, dependabot, actions int) {
+			OnSuccess: func(secretScanning, dependabot, actions, immutableReleases int) {
 				logger.WithFields(logger.Fields{
-					fieldOwner:        group.Owner,
-					"secret_scanning": secretScanning,
-					"dependabot":      dependabot,
-					"actions":         actions,
+					fieldOwner:           group.Owner,
+					"secret_scanning":    secretScanning,
+					"dependabot":         dependabot,
+					"actions":            actions,
+					"immutable_releases": immutableReleases,
 				}).Info("phase 3 complete")
 			},
 			OnError: func(name string, err error) {
@@ -470,7 +471,7 @@ func runDryRun(ctx context.Context, set commandSet, owners []string, repoFilter 
 					fieldAction: change.Action,
 				}).Info("would apply")
 			},
-			OnSuccess: func(_, _, _ int) {},
+			OnSuccess: func(_, _, _, _ int) {},
 			OnError:   func(_ string, _ error) {},
 		})
 
@@ -563,7 +564,7 @@ func printAuditTable(audits []entities.AuditResult) {
 func printTableHeader() {
 	fmt.Fprintf(
 		os.Stdout,
-		"\n%-*s %-8s %-7s %-7s %-7s %-5s %-5s %-7s %-7s %-7s %-7s %-7s %-5s %-6s %-8s %-6s %-5s\n",
+		"\n%-*s %-8s %-7s %-7s %-7s %-5s %-5s %-7s %-7s %-7s %-7s %-7s %-7s %-5s %-6s %-8s %-6s %-5s\n",
 		repoColumnWidth,
 		"REPO",
 		"VIS",
@@ -577,6 +578,7 @@ func printTableHeader() {
 		"DEP-AL",
 		"DEP-UP",
 		"ACTIONS",
+		"IMMUT",
 		"PROT",
 		"NO-FP",
 		"MERGE-M",
@@ -595,7 +597,9 @@ func printTableRows(audits []entities.AuditResult) int {
 			continue
 		}
 
-		fmt.Fprintf(os.Stdout, "%-*s %-8s %-7s %-7s %-7s %-5s %-5s %-7s %-7s %-7s %-7s %-7s %-5s %-6s %-8s %-6s %-5s\n",
+		fmt.Fprintf(
+			os.Stdout,
+			"%-*s %-8s %-7s %-7s %-7s %-5s %-5s %-7s %-7s %-7s %-7s %-7s %-7s %-5s %-6s %-8s %-6s %-5s\n",
 			repoColumnWidth,
 			repo.QualifiedName(),
 			repo.Visibility,
@@ -609,6 +613,7 @@ func printTableRows(audits []entities.AuditResult) int {
 			yesNoTri(a.Security.DependabotAlerts),
 			yesNo(a.Security.DependabotUpdates),
 			yesNoTri(a.Security.ActionsEnabled),
+			yesNoTri(a.Security.ImmutableReleases),
 			protectionLabel(a),
 			forcePushLabel(a),
 			mergeMethodsLabel(a),
