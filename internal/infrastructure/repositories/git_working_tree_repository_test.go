@@ -153,6 +153,46 @@ func TestGitWorkingTreeRepository(t *testing.T) {
 		assert.Equal(t, entities.RenameMessage+"\nInitial fixture", history)
 	})
 
+	t.Run("should sign the commit when git's configuration asks for an SSH signature", func(t *testing.T) {
+		t.Parallel()
+		// given — the refresh workflow signs by turning signing on in git's
+		// global configuration, so Commit must leave signing to git: only the
+		// author is passed with `-c`. The key is made here, never committed.
+		keygen, err := exec.LookPath("ssh-keygen")
+		if err != nil {
+			t.Skip("ssh-keygen is not installed")
+		}
+		root := newWorkingTree(t)
+		keys := t.TempDir()
+		key := filepath.Join(keys, "signing")
+		output, err := exec.CommandContext(t.Context(), keygen, "-q", "-t", "ed25519", "-N", "", "-C", "fixture", "-f", key).
+			CombinedOutput()
+		require.NoError(t, err, string(output))
+		public, err := os.ReadFile(key + ".pub")
+		require.NoError(t, err)
+		allowedSigners := filepath.Join(keys, "allowed_signers")
+		signers := "fixture-bot@example.invalid " + string(public)
+		require.NoError(t, os.WriteFile(allowedSigners, []byte(signers), 0o600))
+		for _, setting := range [][2]string{
+			{"gpg.format", "ssh"}, {"gpg.ssh.program", keygen}, {"user.signingkey", key},
+			{"gpg.ssh.allowedSignersFile", allowedSigners}, {"commit.gpgsign", "true"},
+		} {
+			runGit(t, root, "config", setting[0], setting[1])
+		}
+		writeFiles(t, root, map[string]string{"AGENTS.md": "# Guidance\n"})
+		runGit(t, root, "add", "--", "AGENTS.md")
+		repository := repositories.NewGitWorkingTreeRepository(
+			entities.GitIdentity{Name: "fixture-bot", Email: "fixture-bot@example.invalid"},
+		)
+
+		// when
+		err = repository.Commit(t.Context(), root, "docs: signed fixture")
+
+		// then
+		require.NoError(t, err)
+		assert.Equal(t, "G fixture-bot@example.invalid", runGit(t, root, "log", "-1", "--format=%G? %GS"))
+	})
+
 	t.Run("should fail to stage a path below an ignored directory", func(t *testing.T) {
 		t.Parallel()
 		// given

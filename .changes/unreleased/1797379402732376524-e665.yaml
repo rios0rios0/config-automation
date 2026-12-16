@@ -1,0 +1,3 @@
+kind: 'Fixed'
+body: 'fixed the compliance audit, the release reconciliation and the refresh dropping every private repository of a user account whose token belongs to someone else, as `rios0rios0-bot`''s does on `rios0rios0`: the listing now adds the repositories the account shares with the token''s user (`/user/repos?affiliation=collaborator`) to its public ones and keeps only repositories the account itself holds, so a repository of another owner it merely collaborates on is no longer audited or refreshed as its own, and a token login that differs from the owner only in case lists as that owner'
+time: '2026-12-16T00:03:22.732309552Z'

@@ -76,6 +76,32 @@ func TestGoGithubBranchProtectionsRepositoryCreateRuleset(t *testing.T) {
 		assert.Equal(t, []any{"merge"}, params["allowed_merge_methods"])
 	})
 
+	t.Run("should require the last push to be approved by someone other than its pusher", func(t *testing.T) {
+		t.Parallel()
+		// given — a bot that pushes to a pull request must never be the
+		// approval that lets it merge.
+		var captured []byte
+		client := newCapturingClient(t, &captured, http.MethodPost, "/api/v3/repos/rios0rios0/example/rulesets")
+		repository := infra.NewGoGithubBranchProtectionsRepository(client)
+
+		// when
+		err := repository.CreateRuleset(context.Background(), "rios0rios0", "example", commands.DesiredRuleset("main"))
+
+		// then
+		require.NoError(t, err)
+
+		var body map[string]any
+		require.NoError(t, json.Unmarshal(captured, &body))
+		rules, ok := body["rules"].([]any)
+		require.True(t, ok)
+
+		pullRequest := findRule(t, rules, "pull_request")
+		params, ok := pullRequest["parameters"].(map[string]any)
+		require.True(t, ok, "pull_request rule must carry parameters")
+		assert.Equal(t, true, params["require_last_push_approval"])
+		assert.InDelta(t, float64(entities.DesiredReviewCount), params["required_approving_review_count"], 0)
+	})
+
 	t.Run("should keep the non_fast_forward rule alongside it", func(t *testing.T) {
 		t.Parallel()
 		// given — non_fast_forward blocks force pushes and is a separate
@@ -350,6 +376,32 @@ func TestGoGithubBranchProtectionsRepositoryUpdateRuleset(t *testing.T) {
 		require.True(t, ok)
 		assert.Equal(t, []any{"merge"}, params["allowed_merge_methods"])
 		findRule(t, rules, "non_fast_forward")
+	})
+
+	t.Run("should carry last-push approval into the rewritten ruleset", func(t *testing.T) {
+		t.Parallel()
+		// given — phase 4 rewrites a drifted ruleset by ID, which is how a
+		// ruleset written before last-push approval picks it up.
+		var captured []byte
+		client := newCapturingClient(t, &captured, http.MethodPut, "/api/v3/repos/rios0rios0/example/rulesets/4242")
+		repository := infra.NewGoGithubBranchProtectionsRepository(client)
+
+		// when
+		err := repository.UpdateRuleset(
+			context.Background(), "rios0rios0", "example", 4242, commands.DesiredRuleset("main"))
+
+		// then
+		require.NoError(t, err)
+
+		var body map[string]any
+		require.NoError(t, json.Unmarshal(captured, &body))
+		rules, ok := body["rules"].([]any)
+		require.True(t, ok)
+
+		pullRequest := findRule(t, rules, "pull_request")
+		params, ok := pullRequest["parameters"].(map[string]any)
+		require.True(t, ok)
+		assert.Equal(t, true, params["require_last_push_approval"])
 	})
 }
 

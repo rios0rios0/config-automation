@@ -1,0 +1,3 @@
+kind: 'Added'
+body: 'added signing of the refresh commits: when the `SSH_SIGNING_KEY` secret holds the SSH signing key of `rios0rios0-bot`, the refresh leg loads it into an ssh-agent, deletes its file before the batch so the Claude Code phases never find it on disk, turns on SSH commit signing in the global git configuration, and stops the agent afterwards whatever the outcome; without the secret the commits stay unsigned'
+time: '2026-12-16T00:03:22.786462301Z'

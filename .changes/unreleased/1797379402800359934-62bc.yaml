@@ -1,0 +1,3 @@
+kind: 'Changed'
+body: 'changed the documented token of the `rios0rios0` leg to a classic PAT of `rios0rios0-bot` (`repo`, `workflow`), because a fine-grained PAT cannot reach the repositories of a personal account whose user is only a collaborator there, while each organization keeps a fine-grained bot token of 366 days or less'
+time: '2026-12-16T00:03:22.800300689Z'

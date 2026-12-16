@@ -32,6 +32,10 @@ type Repository interface {
 
 	// FindAllByOwner lists every repository owned by `owner`, sorted by
 	// name. Archived repos are included; callers filter as needed.
+	// `authenticated` says the token belongs to the owner itself. A User
+	// owner the token does not belong to is listed publicly plus through
+	// the repositories it shares with the token's user, so a collaborator
+	// (a machine user) still sees the private ones it was invited to.
 	FindAllByOwner(ctx context.Context, owner string, authenticated bool, kind OwnerKind) ([]entities.Repository, error)
 
 	// FindByName fetches a single repo's full details. The list endpoint

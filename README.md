@@ -10,7 +10,7 @@
 
 Scheduled GitHub Actions workflows that keep every repository under [`rios0rios0`](https://github.com/rios0rios0), [`medhub-life`](https://github.com/medhub-life), and [`prefy`](https://github.com/prefy) compliant with shared hardening policy and in sync with the team's configuration and documentation files.
 
-The CLI takes its owners from the `HARDEN_OWNER` environment variable, a comma-separated list. The workflows do **not** pass all owners at once: a GitHub fine-grained PAT is bound to a single resource owner, so each workflow fans out into jobs that each carry a single owner and only that owner's own token (one job per owner for the audit and reconciliation, per-owner batches for the refresh). Adding an organization means adding a matrix entry and its secret — no code change needed. Because repository names are only unique within one owner, reports, snapshots, and diffs key on the `owner/name` slug.
+The CLI takes its owners from the `HARDEN_OWNER` environment variable, a comma-separated list. The workflows do **not** pass all owners at once: each workflow fans out into jobs that each carry a single owner and only that owner's own token (one job per owner for the audit and reconciliation, per-owner batches for the refresh), since an organization's fine-grained PAT is bound to that one owner. Adding an organization means adding a matrix entry and its secret — no code change needed. Because repository names are only unique within one owner, reports, snapshots, and diffs key on the `owner/name` slug.
 
 ## Features
 
@@ -21,37 +21,52 @@ The CLI takes its owners from the `HARDEN_OWNER` environment variable, a comma-s
 
 ## Prerequisites
 
-A GitHub fine-grained PAT is bound to a **single** resource owner, so there is one PAT **per
-owner**, shared by the three GitHub workflows, plus the Claude Code token and the SonarQube Cloud
-token:
+The GitHub workflows act as the machine user [`rios0rios0-bot`](https://github.com/rios0rios0-bot), so
+what they change is traceable to the bot, and a person can review and approve its pull requests. Each
+owner has its own bot token, shared by the three GitHub workflows, and its own read-only audit token;
+the Claude Code token, the SonarQube Cloud token and the commit-signing key are single secrets:
 
 | Secret                    | Owner         | Purpose                                                                                          |
 |---------------------------|---------------|--------------------------------------------------------------------------------------------------|
-| `PERSONAL_ACCESS_TOKEN`   | `rios0rios0`  | Audits, refreshes and reconciles every repository of this owner.                                 |
-| `MEDHUB_ACCESS_TOKEN`     | `medhub-life` | Same, for `medhub-life`.                                                                         |
-| `PREFY_ACCESS_TOKEN`      | `prefy`       | Same, for `prefy`.                                                                               |
+| `PERSONAL_ACCESS_TOKEN`   | `rios0rios0`  | `rios0rios0-bot`'s **classic** PAT: refreshes and reconciles every repository of this owner.     |
+| `MEDHUB_ACCESS_TOKEN`     | `medhub-life` | `rios0rios0-bot`'s fine-grained PAT: the same, for `medhub-life`.                                |
+| `PREFY_ACCESS_TOKEN`      | `prefy`       | `rios0rios0-bot`'s fine-grained PAT: the same, for `prefy`.                                      |
+| `AUDIT_PERSONAL_TOKEN`    | `rios0rios0`  | The owner's own read-only fine-grained PAT: the daily compliance audit of this owner.            |
+| `AUDIT_MEDHUB_TOKEN`      | `medhub-life` | The same, for `medhub-life`, from one of its administrators.                                     |
+| `AUDIT_PREFY_TOKEN`       | `prefy`       | The same, for `prefy`, from one of its administrators.                                           |
+| `SSH_SIGNING_KEY`         | —             | Optional: `rios0rios0-bot`'s SSH signing key, which signs the refresh commits.                   |
 | `CLAUDE_CODE_OAUTH_TOKEN` | —             | Authenticates the Claude Code CLI during the refresh.                                            |
 | `SONAR_TOKEN`             | —             | SonarQube Cloud **user** token for the daily analysis policy (see below).                        |
 
-The same three secret names are used by [`autobump-automation`](https://github.com/rios0rios0/autobump-automation)
-and [`autoupdate-automation`](https://github.com/rios0rios0/autoupdate-automation), so one PAT per
-owner covers the whole automation fleet.
+The three bot token names are also used by [`autobump-automation`](https://github.com/rios0rios0/autobump-automation)
+and [`autoupdate-automation`](https://github.com/rios0rios0/autoupdate-automation), so one bot token
+per owner covers the whole automation fleet. Each must write contents and pull requests on every
+repository of its owner (`Contents: write` and `Pull requests: write` in a fine-grained PAT) — the
+weekly config/docs refresh branch and PRs, and the release-recovery tag pushes. The tag push must come from a PAT: a tag pushed with `GITHUB_TOKEN` does
+not start the delivery workflow.
 
-Each owner's PAT is a fine-grained token scoped to all repositories under that owner, and needs the
-union of what those three workflows do:
+- **`rios0rios0`** takes a **classic** PAT with the `repo` and `workflow` scopes. A fine-grained PAT
+  cannot reach a personal account's repositories when its user is only a collaborator there, which
+  is what `rios0rios0-bot` is. A classic PAT reaches everything its user can, so what bounds it is
+  the bot's own access: keep the bot a Write collaborator, never an admin.
+- **Each organization** takes a fine-grained PAT of `rios0rios0-bot` whose resource owner is that
+  organization, scoped to all of its repositories. Its lifetime must be **366 days or less**:
+  `medhub-life` and `prefy` reject longer-lived fine-grained tokens with `403 ... forbids access via
+  a fine-grained personal access tokens if the token's lifetime is greater than 366 days`.
+
+The audit reads what only a repository administrator can — branch protection, rulesets,
+`security_and_analysis`, webhooks — so it cannot run as the bot. Each owner's audit token is the
+owner's own fine-grained PAT (for an organization, one of its administrators'), scoped to all the
+owner's repositories, lasting 366 days or less, and read-only:
 
 - `Administration: read`, `Metadata: read`, `Webhooks: read`, `Dependabot alerts: read` and
-  `Secret scanning alerts: read` — the daily compliance audit. `Administration: read` also covers
-  the per-repository GitHub Actions switch (`GET /repos/{owner}/{repo}/actions/permissions`) that
-  the forks rule audits; flipping that switch is phase 3, which — like every other apply phase —
-  only runs locally and needs `Administration: write`.
-- `Contents: write` and `Pull requests: write` — the weekly config/docs refresh branch and PRs, and
-  the release-recovery tag pushes. The tag push must come from a PAT: a tag pushed with
-  `GITHUB_TOKEN` does not start the delivery workflow.
+  `Secret scanning alerts: read`. `Administration: read` also covers the per-repository GitHub
+  Actions switch (`GET /repos/{owner}/{repo}/actions/permissions`) that the forks rule audits;
+  flipping that switch is phase 3, which — like every other apply phase — only runs locally and
+  needs `Administration: write`.
 
-Every fine-grained token's lifetime must be **366 days or less**. `medhub-life` and `prefy` reject
-longer-lived fine-grained tokens with `403 ... forbids access via a fine-grained personal access
-tokens if the token's lifetime is greater than 366 days`.
+While an owner's `AUDIT_*` secret is unset, the audit falls back to that owner's bot token, which
+then needs these reads too.
 
 Set them with:
 
@@ -59,9 +74,30 @@ Set them with:
 gh secret set PERSONAL_ACCESS_TOKEN -R rios0rios0/config-automation
 gh secret set MEDHUB_ACCESS_TOKEN -R rios0rios0/config-automation
 gh secret set PREFY_ACCESS_TOKEN -R rios0rios0/config-automation
+gh secret set AUDIT_PERSONAL_TOKEN -R rios0rios0/config-automation
+gh secret set AUDIT_MEDHUB_TOKEN -R rios0rios0/config-automation
+gh secret set AUDIT_PREFY_TOKEN -R rios0rios0/config-automation
 gh secret set CLAUDE_CODE_OAUTH_TOKEN -R rios0rios0/config-automation
 gh secret set SONAR_TOKEN -R rios0rios0/config-automation
 ```
+
+`SSH_SIGNING_KEY` is optional. With it, the refresh signs its commits as `rios0rios0-bot`, and GitHub
+shows them as verified; without it, they stay unsigned. It is an Ed25519 key without a passphrase
+(GitHub does not verify post-quantum SSH signatures yet), whose public half is registered on the bot
+as a **signing** key:
+
+```bash
+ssh-keygen -t ed25519 -N '' -C 'rios0rios0-bot commit signing' -f bot-signing
+# as rios0rios0-bot, with the admin:ssh_signing_key scope (gh auth refresh -s admin:ssh_signing_key)
+gh ssh-key add bot-signing.pub --type signing --title 'config-automation refresh'
+gh secret set SSH_SIGNING_KEY -R rios0rios0/config-automation < bot-signing
+rm bot-signing bot-signing.pub
+```
+
+The refresh loads the key into an ssh-agent and deletes its file before the batch starts, so the
+Claude Code phases, which may read any path outside `/proc`, never find it on disk; a final step that
+always runs stops the agent. `refresh-docs` commits with the git CLI and sets only the author, so the
+global git configuration that step writes signs every refresh commit.
 
 `SONAR_TOKEN` is a SonarQube Cloud **user** token (My Account > Security > Generate Tokens,
 type *User Token*), **not** a project analysis token: an analysis token can only submit a report,
@@ -74,9 +110,10 @@ not per-owner.
 `sonar-analysis-policy.yaml` has no owner matrix: only `rios0rios0` has a SonarQube Cloud
 organization.
 
-To cover another owner, add a `strategy.matrix.owner` entry to each per-owner workflow, add the owner
-to `.config-automation.yaml` (its token variable and `credential`, the secret's name) plus the matching
-`env` line of the `Discover` step in `config-and-docs-refresh.yaml`, and create its secret.
+To cover another owner, add a `strategy.matrix.owner` entry to each per-owner workflow (with its
+`audit_secret` in the audit), add the owner to `.config-automation.yaml` (its token variable and
+`credential`, the secret's name) plus the matching `env` line of the `Discover` step in
+`config-and-docs-refresh.yaml`, and create its two secrets: the bot's token and the audit token.
 
 ## Prompt audit and model selection
 
@@ -144,7 +181,7 @@ provider token reads, and may not read under `/proc`, where its parents'
 environments hold the token; `CLAUDE_CODE_OAUTH_TOKEN`, which the CLI needs, is the
 one secret it keeps. The check that rejects credential-shaped text in
 the refresh's diff, the changelog entry included, matches the shapes of both tokens:
-a fine-grained GitHub token and an Anthropic token.
+a GitHub token, classic or fine-grained, and an Anthropic token.
 
 `max_turns` applies separately to each phase (default 50 each). Every run refreshes
 the whole fleet: no repository is skipped for having been quiet since the last run,
@@ -263,9 +300,14 @@ refresh:
   exclude: ['<owner-or-project>/<name>']
   instruction_files: { copilot: false } # overrides the provider's defaults
   guide_url: 'https://github.com/rios0rios0/guide/wiki' # '' turns the guide rule off
-  git: { user_name: 'config-bot', user_email: 'config-bot@users.noreply.github.com' }
+  git: { user_name: 'config-automation[bot]', user_email: '368061565+rios0rios0-bot@users.noreply.github.com' }
   pull_request: { source: 'Automated weekly refresh by ...' }
 ```
+
+`refresh.git` is the author of the refresh commits, passed to `git commit` with `-c` and written to
+no git configuration. GitHub attributes a commit by its e-mail, so the address is the noreply one
+of the account that pushes the commits, `rios0rios0-bot`. Signing is left to git's own
+configuration, which the workflow sets when `SSH_SIGNING_KEY` is present.
 
 ```bash
 # Enumerate every configured organization into CI matrix batches; `--repo`

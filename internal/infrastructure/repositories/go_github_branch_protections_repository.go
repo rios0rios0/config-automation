@@ -302,7 +302,12 @@ func includeOrEmpty(refs []string) []string {
 // DesiredBranchProtection so the ruleset and classic branch protection
 // state the same review policy instead of stacking two different ones —
 // GitHub applies the strictest of the two, so a mismatch here would
-// silently tighten the effective policy.
+// silently tighten the effective policy. Last-push approval is the one
+// deliberate tightening: the most recent push must be approved by someone
+// other than its pusher, so a bot that pushes to a pull request (a refresh,
+// a version bump) can never be the approval that lets it merge. The audit
+// does not check it (Ruleset.IsCompliant), so a ruleset written before it
+// picks it up only when phase 4 next rewrites that ruleset.
 func buildRulesetRules(ruleset entities.Ruleset) *github.RepositoryRulesetRules {
 	rules := &github.RepositoryRulesetRules{}
 	if ruleset.HasNonFastForward {
@@ -317,7 +322,7 @@ func buildRulesetRules(ruleset entities.Ruleset) *github.RepositoryRulesetRules 
 			AllowedMergeMethods:            methods,
 			DismissStaleReviewsOnPush:      true,
 			RequireCodeOwnerReview:         false,
-			RequireLastPushApproval:        false,
+			RequireLastPushApproval:        true,
 			RequiredApprovingReviewCount:   entities.DesiredReviewCount,
 			RequiredReviewThreadResolution: true,
 		}

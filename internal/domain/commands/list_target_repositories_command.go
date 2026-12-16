@@ -3,6 +3,7 @@ package commands
 import (
 	"context"
 	"fmt"
+	"strings"
 
 	"github.com/rios0rios0/config-automation/internal/domain/entities"
 	"github.com/rios0rios0/config-automation/internal/domain/repositories"
@@ -57,7 +58,8 @@ func (c ListTargetRepositoriesCommand) Execute(
 // FindOwnedRepositories lists every repository of a GitHub owner through the
 // endpoint that keeps them all visible: the authenticated user's own listing
 // when the owner is that user, so private repositories stay in, and otherwise
-// the organization's or the user's. Each lookup failing is an error, never a
+// the organization's, or the user's public one plus the repositories the
+// user shares with the token's user. Each lookup failing is an error, never a
 // quietly shorter list.
 func FindOwnedRepositories(
 	ctx context.Context,
@@ -72,9 +74,16 @@ func FindOwnedRepositories(
 	if err != nil {
 		return nil, fmt.Errorf("finding owner kind for %s: %w", owner, err)
 	}
-	all, err := reposRepo.FindAllByOwner(ctx, owner, authenticated == owner, kind)
+	all, err := reposRepo.FindAllByOwner(ctx, owner, isOwnLogin(authenticated, owner), kind)
 	if err != nil {
 		return nil, fmt.Errorf("listing repos: %w", err)
 	}
 	return all, nil
+}
+
+// isOwnLogin reports whether the token's login is the owner itself. GitHub
+// logins are case-insensitive, so `HARDEN_OWNER=Rios0rios0` still lists
+// through the token's own listing and keeps its private repositories.
+func isOwnLogin(login, owner string) bool {
+	return strings.EqualFold(login, owner)
 }

@@ -111,6 +111,32 @@ func TestAuditRepositoriesCommand(t *testing.T) {
 		assert.Equal(t, []string{"master"}, protectionRepo.ProtectionLookups)
 	})
 
+	t.Run("should list as the owner itself when the login differs only in case", func(t *testing.T) {
+		t.Parallel()
+		// given
+		reposRepo := doubles.NewInMemoryRepositoriesRepository()
+		reposRepo.AuthenticatedLogin = "RIOS0RIOS0"
+		command := commands.NewAuditRepositoriesCommand(
+			reposRepo,
+			doubles.NewInMemorySecuritySettingsRepository(),
+			doubles.NewInMemoryBranchProtectionsRepository(),
+		)
+
+		// when
+		command.Execute(
+			context.TODO(),
+			commands.AuditRepositoriesInput{Owner: "rios0rios0"},
+			commands.AuditRepositoriesListeners{
+				OnSuccess: func(_ []entities.AuditResult) {},
+				OnError:   func(err error) { t.Fatalf("unexpected error: %v", err) },
+			},
+		)
+
+		// then
+		require.Len(t, reposRepo.Listings, 1)
+		assert.True(t, reposRepo.Listings[0].Authenticated)
+	})
+
 	t.Run("should call OnError when the repository listing fails", func(t *testing.T) {
 		t.Parallel()
 		// given

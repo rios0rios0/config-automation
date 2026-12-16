@@ -8,14 +8,23 @@ import (
 	"github.com/rios0rios0/config-automation/internal/domain/repositories"
 )
 
+// OwnerListing is one FindAllByOwner call, as the command made it.
+type OwnerListing struct {
+	Owner         string
+	Authenticated bool
+	Kind          repositories.OwnerKind
+}
+
 // InMemoryRepositoriesRepository is the in-memory double for
 // repositories.Repository used by command tests. It records
-// every Save call so assertions can verify what the command mutated.
+// every Save call so assertions can verify what the command mutated,
+// and every listing so they can verify how the command listed.
 type InMemoryRepositoriesRepository struct {
 	AuthenticatedLogin string
 	OwnerKind          repositories.OwnerKind
 	Repos              []entities.Repository
 	Saves              []entities.Repository
+	Listings           []OwnerListing
 
 	// Error hooks — set to surface a specific error from a method.
 	ErrorOnLogin     error
@@ -50,10 +59,11 @@ func (r *InMemoryRepositoriesRepository) FindOwnerKind(_ context.Context, _ stri
 
 func (r *InMemoryRepositoriesRepository) FindAllByOwner(
 	_ context.Context,
-	_ string,
-	_ bool,
-	_ repositories.OwnerKind,
+	owner string,
+	authenticated bool,
+	kind repositories.OwnerKind,
 ) ([]entities.Repository, error) {
+	r.Listings = append(r.Listings, OwnerListing{Owner: owner, Authenticated: authenticated, Kind: kind})
 	return r.Repos, r.ErrorOnList
 }
 
