@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/http"
 	"slices"
 	"sort"
 	"strings"
@@ -26,6 +27,21 @@ const (
 	affiliationOwner        = "owner"
 	affiliationCollaborator = "collaborator"
 )
+
+// mergeSettingsQuery asks GraphQL for the merge settings of one repository.
+// GET /repos/{owner}/{repo} leaves them out of its answer to a token that
+// cannot push to the repository, such as the read-only one the compliance
+// audit runs with, while GraphQL answers them to any token that can read it.
+const mergeSettingsQuery = `query($owner: String!, $name: String!) {
+  repository(owner: $owner, name: $name) {
+    squashMergeAllowed
+    mergeCommitAllowed
+    rebaseMergeAllowed
+    autoMergeAllowed
+    deleteBranchOnMerge
+    allowUpdateBranch
+  }
+}`
 
 // GoGithubRepositoriesRepository implements repositories.Repository
 // by wrapping the google/go-github client. The mapping from go-github's
@@ -231,7 +247,10 @@ func mergeByID(listed, extra []*github.Repository) []*github.Repository {
 }
 
 // FindByName fetches full detail for one repository. This endpoint
-// returns security_and_analysis, which the list endpoints omit.
+// returns security_and_analysis, which the list endpoints omit. The merge
+// settings it leaves out for a token that cannot push are read through
+// GraphQL instead, so a read-only token audits them as they are rather than
+// as the defaults the mapping falls back to.
 func (r GoGithubRepositoriesRepository) FindByName(
 	ctx context.Context,
 	owner, name string,
@@ -243,7 +262,94 @@ func (r GoGithubRepositoriesRepository) FindByName(
 	if repo == nil {
 		return entities.Repository{}, fmt.Errorf("repo %s/%s not found", owner, name)
 	}
+	if lacksMergeSettings(repo) {
+		if err = r.fillMergeSettings(ctx, owner, name, repo); err != nil {
+			return entities.Repository{}, fmt.Errorf("merge settings of %s/%s: %w", owner, name, err)
+		}
+	}
 	return mapRepoDetailToEntity(repo), nil
+}
+
+// mergeSettings is the repository of mergeSettingsQuery's answer.
+type mergeSettings struct {
+	SquashMergeAllowed  bool `json:"squashMergeAllowed"`
+	MergeCommitAllowed  bool `json:"mergeCommitAllowed"`
+	RebaseMergeAllowed  bool `json:"rebaseMergeAllowed"`
+	AutoMergeAllowed    bool `json:"autoMergeAllowed"`
+	DeleteBranchOnMerge bool `json:"deleteBranchOnMerge"`
+	AllowUpdateBranch   bool `json:"allowUpdateBranch"`
+}
+
+// mergeSettingsAnswer is GraphQL's answer to mergeSettingsQuery. A query
+// GraphQL refuses still answers 200, with the reasons in Errors.
+type mergeSettingsAnswer struct {
+	Data struct {
+		Repository *mergeSettings `json:"repository"`
+	} `json:"data"`
+	Errors []struct {
+		Message string `json:"message"`
+	} `json:"errors"`
+}
+
+// lacksMergeSettings reports whether GitHub left any merge setting out of
+// a repository's detail, which it does for a token that cannot push to it.
+func lacksMergeSettings(repo *github.Repository) bool {
+	return repo.AllowSquashMerge == nil || repo.AllowMergeCommit == nil || repo.AllowRebaseMerge == nil ||
+		repo.AllowAutoMerge == nil || repo.DeleteBranchOnMerge == nil || repo.AllowUpdateBranch == nil
+}
+
+// fillMergeSettings reads the merge settings through GraphQL and sets each
+// one the REST answer left out, keeping those it held.
+func (r GoGithubRepositoriesRepository) fillMergeSettings(
+	ctx context.Context,
+	owner, name string,
+	repo *github.Repository,
+) error {
+	query := map[string]any{
+		"query":     mergeSettingsQuery,
+		"variables": map[string]string{"owner": owner, "name": name},
+	}
+	req, err := r.client.NewRequest(ctx, http.MethodPost, graphQLURL(r.client), query)
+	if err != nil {
+		return err
+	}
+	var answer mergeSettingsAnswer
+	if _, err = r.client.Do(req, &answer); err != nil {
+		return err
+	}
+	if len(answer.Errors) > 0 {
+		messages := make([]string, 0, len(answer.Errors))
+		for _, refusal := range answer.Errors {
+			messages = append(messages, refusal.Message)
+		}
+		return fmt.Errorf("graphql refused the query: %s", strings.Join(messages, "; "))
+	}
+	settings := answer.Data.Repository
+	if settings == nil {
+		return errors.New("graphql answered without the repository")
+	}
+	fillWhenMissing(&repo.AllowSquashMerge, settings.SquashMergeAllowed)
+	fillWhenMissing(&repo.AllowMergeCommit, settings.MergeCommitAllowed)
+	fillWhenMissing(&repo.AllowRebaseMerge, settings.RebaseMergeAllowed)
+	fillWhenMissing(&repo.AllowAutoMerge, settings.AutoMergeAllowed)
+	fillWhenMissing(&repo.DeleteBranchOnMerge, settings.DeleteBranchOnMerge)
+	fillWhenMissing(&repo.AllowUpdateBranch, settings.AllowUpdateBranch)
+	return nil
+}
+
+// graphQLURL is the GraphQL endpoint beside the client's REST base URL:
+// https://api.github.com/graphql, and /api/graphql on GitHub Enterprise
+// Server, whose REST base URL ends in /api/v3/. It is absolute because
+// go-github refuses a relative path that climbs out of the base URL.
+func graphQLURL(client *github.Client) string {
+	return strings.TrimSuffix(client.BaseURL(), "v3/") + "graphql"
+}
+
+// fillWhenMissing sets a setting the REST answer left out.
+func fillWhenMissing(setting **bool, value bool) {
+	if *setting == nil {
+		*setting = new(value)
+	}
 }
 
 // Save PATCHes the policy-covered settings. Fields outside the
