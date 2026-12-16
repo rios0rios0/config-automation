@@ -1,3 +1,0 @@
-kind: 'Changed'
-body: 'changed the compliance audit to run on each owner''s own read-only token, `AUDIT_PERSONAL_TOKEN`, `AUDIT_MEDHUB_TOKEN` or `AUDIT_PREFY_TOKEN`, because its admin-only reads cannot run as `rios0rios0-bot`, which holds the shared automation tokens; while an audit secret is unset, the shared token stands in as before'
-time: '2026-12-16T00:03:22.759228164Z'

@@ -1,3 +1,0 @@
-kind: 'Fixed'
-body: 'fixed the compliance audit and phase 4 of `harden-repos` protecting a hardcoded `main`: classic branch protection, required signatures and the `main-protection` ruleset now follow each repository''s default branch, so a fork that keeps its upstream''s `master` or a working branch of its own is audited and protected there instead of failing every run on `404 Branch not found`'
-time: '2026-12-15T00:05:38.605411477Z'

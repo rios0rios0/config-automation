@@ -1,3 +1,0 @@
-kind: 'Changed'
-body: 'changed the `main-protection` ruleset that phase 4 of `harden-repos` writes to require approval of the most recent push by someone other than its pusher (`require_last_push_approval`), so a bot that pushes to a pull request is never the approval that merges it; the audit does not check it, so an existing ruleset picks it up the next time phase 4 rewrites that ruleset'
-time: '2026-12-16T00:03:22.745744887Z'
