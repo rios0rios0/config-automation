@@ -1,7 +1,11 @@
 # The organizations the weekly config-and-docs refresh walks, read by
-# `refresh-docs discover` and `refresh-docs run`. A fine-grained PAT reaches
-# one resource owner only, so each owner has its own token; `credential`
-# names the secret that holds it, which discovery passes to each matrix leg.
+# `refresh-docs discover` and `refresh-docs run`. Each owner has its own
+# token, and `credential` names the secret that holds it, which discovery
+# passes to each matrix leg. The tokens are `rios0rios0-bot`'s: a classic PAT
+# (`repo`, `workflow`) for `rios0rios0`, because a fine-grained PAT cannot
+# reach a personal account's repositories when its user is only a
+# collaborator there, and a fine-grained PAT per organization, which reaches
+# that one owner only and must live 366 days or less.
 providers:
   - type: 'github'
     token: '${PERSONAL_ACCESS_TOKEN}'
@@ -18,7 +22,11 @@ providers:
 
 refresh:
   git:
-    user_name: 'config-bot'
-    user_email: 'config-bot@users.noreply.github.com'
+    # GitHub attributes a commit by its e-mail: this is `rios0rios0-bot`'s
+    # noreply address, so every refresh commit links to the account that
+    # pushes it. (`config-bot@users.noreply.github.com` is an unrelated
+    # account's.)
+    user_name: 'config-automation[bot]'
+    user_email: '368061565+rios0rios0-bot@users.noreply.github.com'
   pull_request:
     source: 'Automated weekly refresh by `config-and-docs-refresh.yaml` in `rios0rios0/config-automation`.'

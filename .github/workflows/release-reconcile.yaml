@@ -41,8 +41,8 @@ jobs:
     permissions:
       contents: 'read'
     strategy:
-      # A fine-grained PAT is bound to a single resource owner, so one token can never span
-      # every owner, and the CLI treats a listing failure for any owner as fatal. One job
+      # Each owner has its own token (an organization's fine-grained PAT is bound to that
+      # one owner), and the CLI treats a listing failure for any owner as fatal. One job
       # per owner keeps a rejected grant from aborting the run before the remaining owners
       # are even attempted.
       fail-fast: false
@@ -63,11 +63,14 @@ jobs:
           - name: 'prefy'
             secret: 'PREFY_ACCESS_TOKEN'
     env:
-      # Fine-grained PAT with Contents: write on this job's owner — it lists the repos
-      # and pushes the recovery tags. It MUST be a PAT, not the ephemeral GITHUB_TOKEN:
-      # a tag pushed with GITHUB_TOKEN does not start the delivery workflow, so the
-      # release would not be re-cut. The token's lifetime must be 366 days or less;
-      # `medhub-life` and `prefy` reject longer-lived fine-grained tokens with a 403.
+      # `rios0rios0-bot`'s token for this job's owner — it lists the repos and pushes the
+      # recovery tags. For `rios0rios0` it is a classic PAT (`repo`, `workflow`), because a
+      # fine-grained PAT cannot reach a personal account's repositories when its user is
+      # only a collaborator there; for an organization it is a fine-grained PAT with
+      # Contents: write, whose lifetime must be 366 days or less (`medhub-life` and `prefy`
+      # reject longer-lived fine-grained tokens with a 403). It MUST be a PAT, not the
+      # ephemeral GITHUB_TOKEN: a tag pushed with GITHUB_TOKEN does not start the delivery
+      # workflow, so the release would not be re-cut.
       GH_TOKEN: ${{ secrets[matrix.owner.secret] || secrets.GITHUB_TOKEN }}
       # This job reconciles exactly one owner; the fan-out lives in the matrix above.
       HARDEN_OWNER: ${{ matrix.owner.name }}

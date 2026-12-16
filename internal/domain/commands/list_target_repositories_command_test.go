@@ -64,4 +64,48 @@ func TestListTargetRepositoriesCommand(t *testing.T) {
 		// then
 		assert.Empty(t, received)
 	})
+	t.Run("should list as the owner itself when the login differs only in case", func(t *testing.T) {
+		t.Parallel()
+		// given
+		reposRepo := doubles.NewInMemoryRepositoriesRepository()
+		reposRepo.AuthenticatedLogin = "Rios0rios0"
+		command := commands.NewListTargetRepositoriesCommand(reposRepo)
+
+		// when
+		command.Execute(
+			context.TODO(),
+			commands.ListTargetRepositoriesInput{Owner: "rios0rios0"},
+			commands.ListTargetRepositoriesListeners{
+				OnSuccess: func(_ []entities.Repository) {},
+				OnError:   func(err error) { t.Fatalf("unexpected error: %v", err) },
+			},
+		)
+
+		// then
+		require.Len(t, reposRepo.Listings, 1)
+		assert.True(t, reposRepo.Listings[0].Authenticated)
+	})
+
+	t.Run("should list as another user when the token belongs to a collaborator", func(t *testing.T) {
+		t.Parallel()
+		// given
+		reposRepo := doubles.NewInMemoryRepositoriesRepository()
+		reposRepo.AuthenticatedLogin = "rios0rios0-bot"
+		command := commands.NewListTargetRepositoriesCommand(reposRepo)
+
+		// when
+		command.Execute(
+			context.TODO(),
+			commands.ListTargetRepositoriesInput{Owner: "rios0rios0"},
+			commands.ListTargetRepositoriesListeners{
+				OnSuccess: func(_ []entities.Repository) {},
+				OnError:   func(err error) { t.Fatalf("unexpected error: %v", err) },
+			},
+		)
+
+		// then
+		require.Len(t, reposRepo.Listings, 1)
+		assert.Equal(t, "rios0rios0", reposRepo.Listings[0].Owner)
+		assert.False(t, reposRepo.Listings[0].Authenticated)
+	})
 }

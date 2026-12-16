@@ -1,0 +1,3 @@
+kind: 'Fixed'
+body: 'fixed the refresh commits being attributed to an unrelated GitHub account: `config-bot@users.noreply.github.com` belongs to someone else, so the refresh now commits as `config-automation[bot]` with the noreply address of `rios0rios0-bot`, the account that pushes them'
+time: '2026-12-16T00:03:22.772636328Z'

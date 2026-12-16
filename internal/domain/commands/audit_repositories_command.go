@@ -66,7 +66,7 @@ func (c AuditRepositoriesCommand) Execute(
 		return
 	}
 
-	repos, err := c.reposRepo.FindAllByOwner(ctx, input.Owner, authenticated == input.Owner, kind)
+	repos, err := c.reposRepo.FindAllByOwner(ctx, input.Owner, isOwnLogin(authenticated, input.Owner), kind)
 	if err != nil {
 		listeners.OnError(fmt.Errorf("listing repos for %s: %w", input.Owner, err))
 		return

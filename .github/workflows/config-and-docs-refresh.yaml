@@ -56,13 +56,16 @@ jobs:
           cache: true
 
       # `refresh-docs discover` lists every owner in `.config-automation.yaml`
-      # with that owner's own token, since a fine-grained PAT reaches one
-      # resource owner only, and chunks each owner's repos into batches so
-      # every matrix leg carries one credential. An owner it cannot reach is
-      # reported and the rest are still batched; the `verify` job below then
-      # turns the run red. Every token's lifetime must be 366 days or less:
-      # `medhub-life` and `prefy` reject longer-lived fine-grained tokens with
-      # a 403. The tokens live in this step only, out of checkout and setup.
+      # with that owner's own token and chunks each owner's repos into batches
+      # so every matrix leg carries one credential. The tokens are
+      # `rios0rios0-bot`'s: a classic PAT for `rios0rios0`, because a
+      # fine-grained PAT cannot reach a personal account's repositories when
+      # its user is only a collaborator there, and one fine-grained PAT per
+      # organization, which reaches that one owner only. An owner it cannot
+      # reach is reported and the rest are still batched; the `verify` job
+      # below then turns the run red. Every fine-grained token's lifetime must
+      # be 366 days or less: `medhub-life` and `prefy` reject longer-lived ones
+      # with a 403. The tokens live in this step only, out of checkout and setup.
       - name: 'Discover'
         id: 'discover'
         env:
@@ -132,6 +135,40 @@ jobs:
       - name: 'Fetch the shared ignore rules'
         run: 'git clone --depth 1 --quiet https://github.com/rios0rios0/pipelines.git "${RUNNER_TEMP}/pipelines"'
 
+      # Signs the refresh commits as `rios0rios0-bot` when the `SSH_SIGNING_KEY`
+      # secret holds the bot's SSH signing key, whose public half is registered on
+      # the bot as a signing key. `refresh-docs` commits with the git CLI and passes
+      # only the author with `-c`, so the global settings below sign every commit it
+      # makes. The private key goes into an ssh-agent and its file is removed at once:
+      # the Claude Code phases of the batch may read any path outside `/proc`, so only
+      # the public half stays on disk while they run. Without the secret this step
+      # changes nothing and the commits stay unsigned.
+      - name: 'Configure commit signing'
+        env:
+          SSH_SIGNING_KEY: ${{ secrets.SSH_SIGNING_KEY }}
+        run: |
+          set -euo pipefail
+          if [ -z "${SSH_SIGNING_KEY}" ]; then
+            echo 'SSH_SIGNING_KEY is not set: the refresh commits stay unsigned.'
+            exit 0
+          fi
+          umask 077
+          signing="${RUNNER_TEMP}/commit-signing"
+          mkdir -p "${signing}"
+          printf '%s\n' "${SSH_SIGNING_KEY}" | tr -d '\r' > "${signing}/key"
+          ssh-keygen -y -f "${signing}/key" > "${signing}/key.pub"
+          eval "$(ssh-agent -s -a "${signing}/agent.sock")" > /dev/null
+          ssh-add -q "${signing}/key"
+          rm -f "${signing}/key"
+          {
+            echo "SSH_AUTH_SOCK=${SSH_AUTH_SOCK}"
+            echo "SSH_AGENT_PID=${SSH_AGENT_PID}"
+          } >> "${GITHUB_ENV}"
+          git config --global gpg.format ssh
+          git config --global user.signingkey "${signing}/key.pub"
+          git config --global commit.gpgsign true
+          ssh-keygen -l -f "${signing}/key.pub"
+
       # `refresh-docs run` clones each repo of the batch, moves it into the
       # AGENTS.md layout, writes the shared ignore rules into its `.gitignore`,
       # runs the read-only prompt audit and the scoped refresh, guards the
@@ -141,10 +178,11 @@ jobs:
       # summary.
       - name: 'Process batch ${{ matrix.batch.name }}'
         env:
-          # Every batch is single-owner, so this is the fine-grained PAT of exactly
-          # the owner being processed. git receives it through a credential helper
-          # scoped to github.com, the PR calls through the GitHub API; Claude Code is
-          # started without it.
+          # Every batch is single-owner, so this is `rios0rios0-bot`'s token for
+          # exactly the owner being processed (classic for `rios0rios0`, fine-grained
+          # for an organization). git receives it through a credential helper scoped
+          # to github.com, the PR calls through the GitHub API; Claude Code is started
+          # without it.
           GH_TOKEN: ${{ secrets[matrix.batch.credential] }}
           CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           CLAUDE_MODEL: ${{ vars.CLAUDE_MODEL || 'claude-opus-5-5' }}
@@ -153,6 +191,16 @@ jobs:
           REPOS: ${{ toJSON(matrix.batch.repos) }}
           MAX_TURNS: ${{ inputs.max_turns || '50' }}
         run: 'refresh-docs run --config .config-automation.yaml --work-dir "${RUNNER_TEMP}/refresh-work" --pipelines-dir "${RUNNER_TEMP}/pipelines"'
+
+      # Stops the agent and removes what the signing step wrote, whatever the batch's
+      # outcome. Without the secret there is nothing to stop or remove.
+      - name: 'Remove the commit signing key'
+        if: always()
+        run: |
+          if [ -n "${SSH_AGENT_PID:-}" ]; then
+            ssh-agent -k > /dev/null || true
+          fi
+          rm -rf "${RUNNER_TEMP}/commit-signing"
 
   # The discover job deliberately keeps going when an owner cannot be enumerated, so the
   # reachable owners still get refreshed. This job is what stops that tolerance from
@@ -175,5 +223,5 @@ jobs:
             exit 0
           fi
           echo "::error::These owners could not be enumerated and were skipped entirely: ${FAILED_ORGANIZATIONS}"
-          echo 'Check that each owner has its own fine-grained PAT with a lifetime of 366 days or less.'
+          echo "Check that each owner's secret holds a token that reaches it: rios0rios0-bot's classic PAT for rios0rios0, a fine-grained PAT with a lifetime of 366 days or less for an organization."
           exit 1
