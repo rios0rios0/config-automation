@@ -3,6 +3,7 @@ package repositories_test
 import (
 	"context"
 	"encoding/json"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -298,5 +299,163 @@ func TestGoGithubRepositoriesRepositoryFindAllByOwner(t *testing.T) {
 		require.NoError(t, err)
 		assert.Equal(t, []string{"medhub-life/backend"}, qualifiedNames(repos))
 		assert.Equal(t, []string{"/orgs/medhub-life/repos"}, server.routes())
+	})
+}
+
+// detailServer answers the REST detail of rios0rios0/alpha and the GraphQL
+// endpoint, and records the body of every GraphQL request it is sent.
+type detailServer struct {
+	rest    string // the body of GET /repos/rios0rios0/alpha
+	graphQL string // the body of POST /graphql
+	mutex   sync.Mutex
+	queries []string
+}
+
+// graphQLQueries returns the GraphQL request bodies sent so far, in order.
+func (s *detailServer) graphQLQueries() []string {
+	s.mutex.Lock()
+	defer s.mutex.Unlock()
+	return slices.Clone(s.queries)
+}
+
+func (s *detailServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "application/json")
+	switch {
+	case r.Method == http.MethodGet && r.URL.Path == "/api/v3/repos/rios0rios0/alpha":
+		_, _ = w.Write([]byte(s.rest))
+	case r.Method == http.MethodPost && r.URL.Path == "/api/graphql":
+		body, _ := io.ReadAll(r.Body)
+		s.mutex.Lock()
+		s.queries = append(s.queries, string(body))
+		s.mutex.Unlock()
+		_, _ = w.Write([]byte(s.graphQL))
+	default:
+		http.NotFound(w, r)
+	}
+}
+
+// newDetailRepository returns the repository under test, pointed at a
+// detail server that answers REST with rest and GraphQL with graphQL.
+func newDetailRepository(
+	t *testing.T,
+	rest, graphQL string,
+) (*infra.GoGithubRepositoriesRepository, *detailServer) {
+	t.Helper()
+	detail := &detailServer{rest: rest, graphQL: graphQL}
+	server := httptest.NewServer(detail)
+	t.Cleanup(server.Close)
+
+	client, err := github.NewClient(
+		github.WithHTTPClient(server.Client()),
+		github.WithEnterpriseURLs(server.URL, server.URL),
+	)
+	require.NoError(t, err)
+	return infra.NewGoGithubRepositoriesRepository(client), detail
+}
+
+// detailed renders one repository as the JSON body of its REST detail.
+func detailed(t *testing.T, repo *github.Repository) string {
+	t.Helper()
+	body, err := json.Marshal(repo)
+	require.NoError(t, err)
+	return string(body)
+}
+
+// graphQLMergeSettings is GraphQL's answer for rios0rios0/alpha. Squash and
+// merge commits are off, where the REST mapping would default them on.
+const graphQLMergeSettings = `{"data":{"repository":{"squashMergeAllowed":false,"mergeCommitAllowed":false,` +
+	`"rebaseMergeAllowed":true,"autoMergeAllowed":true,"deleteBranchOnMerge":true,"allowUpdateBranch":true}}}`
+
+func TestGoGithubRepositoriesRepositoryFindByName(t *testing.T) {
+	t.Parallel()
+
+	t.Run("should keep the REST merge settings when the token can push", func(t *testing.T) {
+		t.Parallel()
+		// given — GitHub answers the merge settings over REST to a token
+		// that can push.
+		repo := listedRepo(1, "rios0rios0", "alpha", false)
+		repo.AllowSquashMerge = new(false)
+		repo.AllowMergeCommit = new(true)
+		repo.AllowRebaseMerge = new(true)
+		repo.AllowAutoMerge = new(true)
+		repo.DeleteBranchOnMerge = new(true)
+		repo.AllowUpdateBranch = new(true)
+		repository, detail := newDetailRepository(t, detailed(t, repo), graphQLMergeSettings)
+
+		// when
+		found, err := repository.FindByName(context.Background(), "rios0rios0", "alpha")
+
+		// then
+		require.NoError(t, err)
+		assert.Equal(t, entities.RepositorySettings{
+			DeleteBranchOnMerge: true,
+			AllowAutoMerge:      true,
+			AllowSquashMerge:    false,
+			AllowRebaseMerge:    true,
+			AllowMergeCommit:    true,
+			AllowUpdateBranch:   true,
+		}, found.Settings)
+		assert.Empty(t, detail.graphQLQueries())
+	})
+
+	t.Run("should read the merge settings through GraphQL when the REST answer leaves them out", func(t *testing.T) {
+		t.Parallel()
+		// given — GitHub leaves the merge settings out of its REST answer to
+		// a token that cannot push, as with the audit's read-only one.
+		repository, detail := newDetailRepository(t,
+			detailed(t, listedRepo(1, "rios0rios0", "alpha", false)),
+			graphQLMergeSettings,
+		)
+
+		// when
+		found, err := repository.FindByName(context.Background(), "rios0rios0", "alpha")
+
+		// then
+		require.NoError(t, err)
+		assert.Equal(t, entities.RepositorySettings{
+			DeleteBranchOnMerge: true,
+			AllowAutoMerge:      true,
+			AllowSquashMerge:    false,
+			AllowRebaseMerge:    true,
+			AllowMergeCommit:    false,
+			AllowUpdateBranch:   true,
+		}, found.Settings)
+		queries := detail.graphQLQueries()
+		require.Len(t, queries, 1)
+		var sent struct {
+			Variables map[string]string `json:"variables"`
+		}
+		require.NoError(t, json.Unmarshal([]byte(queries[0]), &sent))
+		assert.Equal(t, map[string]string{"owner": "rios0rios0", "name": "alpha"}, sent.Variables)
+	})
+
+	t.Run("should fail when GraphQL refuses the merge settings query", func(t *testing.T) {
+		t.Parallel()
+		// given
+		repository, _ := newDetailRepository(t,
+			detailed(t, listedRepo(1, "rios0rios0", "alpha", false)),
+			`{"errors":[{"message":"Resource not accessible by personal access token"}]}`,
+		)
+
+		// when
+		_, err := repository.FindByName(context.Background(), "rios0rios0", "alpha")
+
+		// then
+		require.ErrorContains(t, err, "Resource not accessible by personal access token")
+	})
+
+	t.Run("should fail when GraphQL answers without the repository", func(t *testing.T) {
+		t.Parallel()
+		// given
+		repository, _ := newDetailRepository(t,
+			detailed(t, listedRepo(1, "rios0rios0", "alpha", false)),
+			`{"data":{"repository":null}}`,
+		)
+
+		// when
+		_, err := repository.FindByName(context.Background(), "rios0rios0", "alpha")
+
+		// then
+		require.ErrorContains(t, err, "without the repository")
 	})
 }

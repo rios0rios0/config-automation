@@ -65,6 +65,10 @@ owner's repositories, lasting 366 days or less, and read-only:
   flipping that switch is phase 3, which — like every other apply phase — only runs locally and
   needs `Administration: write`.
 
+GitHub's REST API shows a repository's merge settings only to a token that can push, so the audit
+reads them through GraphQL, which shows them to any token that can read the repository: a read-only
+token is enough, and giving it `Contents: write` to read them would undo that.
+
 While an owner's `AUDIT_*` secret is unset, the audit falls back to that owner's bot token, which
 then needs these reads too.
 
