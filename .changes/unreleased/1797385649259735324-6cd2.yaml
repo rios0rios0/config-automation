@@ -1,3 +1,0 @@
-kind: 'Fixed'
-body: 'fixed the compliance audit reporting every repository as non-compliant on its merge settings when it runs with a read-only `AUDIT_*` token: `GET /repos/{owner}/{repo}` answers `allow_squash_merge`, `allow_merge_commit`, `allow_rebase_merge`, `allow_auto_merge`, `delete_branch_on_merge` and `allow_update_branch` only to a token that can push, so `harden-repos` now reads the settings it leaves out through GraphQL, which answers them to any token that can read the repository'
-time: '2026-12-16T01:47:29.259549861Z'

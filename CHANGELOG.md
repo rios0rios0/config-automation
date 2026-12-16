@@ -22,6 +22,29 @@ Exceptions are acceptable depending on the circumstances (critical bug fixes tha
 
 ## [Unreleased]
 
+## [0.14.0] - 2026-12-16
+
+### Added
+
+- added `DesiredForkActionsAllowlist()` to `harden-repos`, keyed by `owner/name`: a fork in it keeps GitHub Actions on to run a workflow of its own (`rios0rios0/OmniRoute` publishes its image to GHCR), so the audit does not report `actions_enabled` for it and phase 3 skips it as `fork_actions_allowed`, while every other fork still has Actions disabled
+- added signing of the refresh commits: when the `SSH_SIGNING_KEY` secret holds the SSH signing key of `rios0rios0-bot`, the refresh leg loads it into an ssh-agent, deletes its file before the batch so the Claude Code phases never find it on disk, turns on SSH commit signing in the global git configuration, and stops the agent afterwards whatever the outcome; without the secret the commits stay unsigned
+
+### Changed
+
+- changed the `main-protection` ruleset that phase 4 of `harden-repos` writes to require approval of the most recent push by someone other than its pusher (`require_last_push_approval`), so a bot that pushes to a pull request is never the approval that merges it; the audit does not check it, so an existing ruleset picks it up the next time phase 4 rewrites that ruleset
+- changed the compliance audit to run on each owner's own read-only token, `AUDIT_PERSONAL_TOKEN`, `AUDIT_MEDHUB_TOKEN` or `AUDIT_PREFY_TOKEN`, because its admin-only reads cannot run as `rios0rios0-bot`, which holds the shared automation tokens; while an audit secret is unset, the shared token stands in as before
+- changed the documented token of the `rios0rios0` leg to a classic PAT of `rios0rios0-bot` (`repo`, `workflow`), because a fine-grained PAT cannot reach the repositories of a personal account whose user is only a collaborator there, while each organization keeps a fine-grained bot token of 366 days or less
+- changed the Go modules `github.com/rios0rios0/gitforge/v4` from `v4.9.2` to `v4.9.3`, `golang.org/x/mod` from `v0.43.0` to `v0.44.0`, `golang.org/x/net` from `v0.63.0` to `v0.65.0` and `golang.org/x/sys` from `v0.50.0` to `v0.51.0`
+- changed the Go version from `1.27.4` to `1.27.5`
+
+### Fixed
+
+- fixed the compliance audit and phase 4 of `harden-repos` protecting a hardcoded `main`: classic branch protection, required signatures and the `main-protection` ruleset now follow each repository's default branch, so a fork that keeps its upstream's `master` or a working branch of its own is audited and protected there instead of failing every run on `404 Branch not found`
+- fixed the compliance audit reporting every repository as non-compliant on its merge settings when it runs with a read-only `AUDIT_*` token: `GET /repos/{owner}/{repo}` answers `allow_squash_merge`, `allow_merge_commit`, `allow_rebase_merge`, `allow_auto_merge`, `delete_branch_on_merge` and `allow_update_branch` only to a token that can push, so `harden-repos` now reads the settings it leaves out through GraphQL, which answers them to any token that can read the repository
+- fixed the compliance audit, the release reconciliation and the refresh dropping every private repository of a user account whose token belongs to someone else, as `rios0rios0-bot`'s does on `rios0rios0`: the listing now adds the repositories the account shares with the token's user (`/user/repos?affiliation=collaborator`) to its public ones and keeps only repositories the account itself holds, so a repository of another owner it merely collaborates on is no longer audited or refreshed as its own, and a token login that differs from the owner only in case lists as that owner
+- fixed the refresh commits being attributed to an unrelated GitHub account: `config-bot@users.noreply.github.com` belongs to someone else, so the refresh now commits as `config-automation[bot]` with the noreply address of `rios0rios0-bot`, the account that pushes them
+- fixed the refresh writing its changelog entry into `CHANGELOG.md` in a repository whose AutoBump configuration sets `changelog_path`: the entry, the edit grant and the staged path now follow that file, and a declared path that is absolute, leaves the repository, holds a glob character, is reached through a symlink or is not a regular file records no entry
+
 ## [0.13.1] - 2026-12-09
 
 ### Changed

@@ -1,3 +1,0 @@
-kind: 'Fixed'
-body: 'fixed the refresh writing its changelog entry into `CHANGELOG.md` in a repository whose AutoBump configuration sets `changelog_path`: the entry, the edit grant and the staged path now follow that file, and a declared path that is absolute, leaves the repository, holds a glob character, is reached through a symlink or is not a regular file records no entry'
-time: '2026-12-13T12:09:09.826465072Z'
