@@ -1,0 +1,3 @@
+kind: 'Added'
+body: 'added the auto-merge marker, `.github/workflows/auto-merge-marker.yaml` and the `mark-auto-merge` CLI: every 15 minutes, as `rios0rios0-bot`, it turns GitHub''s native auto-merge on (`enablePullRequestAutoMerge`, merge commit) for the open pull requests `rios0rios0` and `rios0rios0-bot` opened in `rios0rios0`''s public, non-fork repositories, so each merges by itself once its branch rules are met; it never approves, merges or bypasses a rule, marks a pull request only once (one whose auto-merge was ever toggled is left alone), skips private repositories (GitHub Free has no auto-merge there), and stays a dry run until the `AUTO_MERGE_MARKER_ENABLED` repository variable is `true`'
+time: '2026-12-17T21:58:00.257663612Z'

@@ -112,3 +112,12 @@ go run ./cmd/harden-repos --sonar-policy --dry-run
 gh workflow run sonar-analysis-policy.yaml -R rios0rios0/config-automation -f project=<safe-repo> -f dry_run=true
 gh workflow run sonar-analysis-policy.yaml -R rios0rios0/config-automation -f project=<safe-repo>
 ```
+
+The auto-merge marker stays a dry run until the `AUTO_MERGE_MARKER_ENABLED` variable is `true`, so
+preview a change to it locally and in a dispatch before switching it on. It needs a token even for a
+dry run, because GitHub's GraphQL API refuses anonymous calls:
+
+```bash
+GH_TOKEN=<token> go run ./cmd/mark-auto-merge --owner rios0rios0 --authors rios0rios0,rios0rios0-bot --dry-run
+gh workflow run auto-merge-marker.yaml -R rios0rios0/config-automation -f dry_run=true
+```
