@@ -1,0 +1,101 @@
+name: 'Auto-merge Marker'
+
+# Turns on GitHub's native auto-merge for the open pull requests the configured
+# authors opened in the owner's public repositories, so each one merges by itself
+# once everything its branch rules require is met. The job MARKS pull requests and
+# does nothing else: it never approves, never merges, and never bypasses a rule, so
+# a pull request that needs an approval still waits for a person to give it.
+#
+# OFF UNTIL SWITCHED ON. Every run is a dry run that only logs what it would mark,
+# until the repository variable `AUTO_MERGE_MARKER_ENABLED` is `true`:
+#
+#   gh variable set AUTO_MERGE_MARKER_ENABLED -R rios0rios0/config-automation --body true
+#
+# A `workflow_dispatch` with `dry_run` previews even while it is on.
+#
+# What it leaves alone, and why (`entities.OpenPullRequest.AutoMergeSkipReason`):
+#   * private repositories: GitHub Free has no auto-merge there, and medhub-life and
+#     prefy hold only private ones, so they have no leg below;
+#   * forks (they run none of our CI), archived repositories, drafts, repositories
+#     that do not allow auto-merge, and pull requests into any branch other than the
+#     default one (a chain is merged in order, by hand);
+#   * any pull request whose auto-merge was ever turned on or off, so a person who
+#     turns it off on one pull request is never overridden.
+#
+# Two things auto-merge does NOT change:
+#   * Until CI is a required status check, approving a pull request that has
+#     auto-merge on merges it at once, CI or not: auto-merge waits only for what the
+#     branch rules require, and today most require one approval and no check.
+#   * The owner's own pull requests still need someone else's approval. GitHub never
+#     lets an author approve their own pull request, and the bot never approves, so
+#     those stay merged by hand.
+on:
+  schedule:
+    # Every 15 minutes, off the hour: scheduled runs at :00 are the ones GitHub
+    # delays or drops under load.
+    - cron: '7,22,37,52 * * * *'
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: 'Report what would be marked without marking anything'
+        required: false
+        default: false
+        type: 'boolean'
+
+concurrency:
+  group: 'auto-merge-marker'
+  cancel-in-progress: false
+
+jobs:
+  mark:
+    name: 'Mark auto-merge for ${{ matrix.owner.name }}'
+    runs-on: 'ubuntu-latest'
+    permissions:
+      contents: 'read'
+    strategy:
+      # One owner per leg, each with its own token, like every other workflow here.
+      fail-fast: false
+      matrix:
+        owner:
+          - name: 'rios0rios0'
+            secret: 'PERSONAL_ACCESS_TOKEN'
+    env:
+      # `rios0rios0-bot`'s classic PAT (`repo`, `workflow`), the shared token of the
+      # `rios0rios0` leg. It MUST be a PAT, never the ephemeral GITHUB_TOKEN: GitHub
+      # merges a marked pull request as the account that turned auto-merge on, and a
+      # merge made with GITHUB_TOKEN starts no workflow, so `main` would never build
+      # nor release. Deliberately no `|| secrets.GITHUB_TOKEN` fallback either: the
+      # CLI refuses to start without a token, which turns a missing secret red.
+      GH_TOKEN: ${{ secrets[matrix.owner.secret] }}
+    steps:
+      - name: 'Checkout'
+        uses: 'actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10' # v6.0.3
+
+      # Derives the toolchain from `go.mod` rather than a hardcoded minor
+      # version. `setup-go` exports `GOTOOLCHAIN=local`, so a `go-version`
+      # spec that resolves to a cached patch release older than the `go`
+      # directive (e.g. `1.26` -> 1.26.4 against `go 1.26.5`) makes every
+      # `go run` hard-fail instead of downloading the newer toolchain.
+      - name: 'Set up Go'
+        uses: 'actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16' # v6.5.0
+        with:
+          go-version-file: 'go.mod'
+          cache: true
+
+      - name: 'Mark auto-merge'
+        env:
+          OWNER: ${{ matrix.owner.name }}
+          # The accounts whose pull requests are marked. A repository variable
+          # overrides the default without a change here.
+          AUTHORS: ${{ vars.AUTO_MERGE_AUTHORS || 'rios0rios0-bot' }}
+          ENABLED: ${{ vars.AUTO_MERGE_MARKER_ENABLED }}
+          DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          # Built with `set --` rather than a flag string so every value stays one
+          # argument whatever it holds.
+          set -- --owner "${OWNER}" --authors "${AUTHORS}"
+          if [ "${ENABLED}" != 'true' ] || [ "${DRY_RUN}" = 'true' ]; then
+            echo "Dry run: AUTO_MERGE_MARKER_ENABLED is '${ENABLED:-unset}', dry_run is '${DRY_RUN:-false}'."
+            set -- "$@" --dry-run
+          fi
+          go run ./cmd/mark-auto-merge "$@"
