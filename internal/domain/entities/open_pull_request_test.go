@@ -70,6 +70,11 @@ func TestOpenPullRequestAutoMergeSkipReason(t *testing.T) {
 			want: entities.AutoMergeSkipNotAllowed,
 		},
 		{
+			name:        "should never mark a pull request the owner opened, since the owner approves pull requests",
+			pullRequest: builders.NewOpenPullRequestBuilder().WithAuthor("Rios0rios0").Build(),
+			want:        entities.AutoMergeSkipOwnersOwn,
+		},
+		{
 			name:        "should skip a pull request into a branch other than the default one",
 			pullRequest: builders.NewOpenPullRequestBuilder().WithBaseBranch("feat/first-of-a-chain").Build(),
 			want:        entities.AutoMergeSkipNotDefaultBranch,

@@ -19,6 +19,7 @@ const (
 	AutoMergeSkipFork             = "fork"
 	AutoMergeSkipArchived         = "archived"
 	AutoMergeSkipNotAllowed       = "auto_merge_not_allowed"
+	AutoMergeSkipOwnersOwn        = "owners_own"
 	AutoMergeSkipNotDefaultBranch = "not_default_branch"
 	AutoMergeSkipDraft            = "draft"
 	AutoMergeSkipAlreadyEnabled   = "already_enabled"
@@ -66,7 +67,9 @@ type autoMergeRule struct {
 // offers auto-merge on public repositories only, a fork runs none of our CI,
 // and an archived repository takes no merge. A pull request into a branch
 // other than the default one belongs to a chain that is merged in order, by
-// hand, so it is never marked. A pull request whose auto-merge was ever turned
+// hand, so it is never marked. A pull request the owner opened is never marked
+// either: the owner is the account that approves pull requests, so its own are
+// merged by hand, whatever the author list says. A pull request whose auto-merge was ever turned
 // on or off is left alone as well: whoever turned it off on that one pull
 // request decided, and the marker never undoes that decision.
 func autoMergeRules() []autoMergeRule {
@@ -79,6 +82,9 @@ func autoMergeRules() []autoMergeRule {
 		{AutoMergeSkipArchived, func(p OpenPullRequest, _ string) bool { return p.Repository.Archived }},
 		{AutoMergeSkipNotAllowed, func(p OpenPullRequest, _ string) bool {
 			return !p.Repository.Settings.AllowAutoMerge
+		}},
+		{AutoMergeSkipOwnersOwn, func(p OpenPullRequest, owner string) bool {
+			return strings.EqualFold(p.Author, owner)
 		}},
 		{AutoMergeSkipNotDefaultBranch, func(p OpenPullRequest, _ string) bool {
 			return p.BaseBranch != p.Repository.ProtectedBranch()

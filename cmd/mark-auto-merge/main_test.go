@@ -22,7 +22,7 @@ func TestParseInput(t *testing.T) {
 	t.Run("should build the input when the owner, the authors and a token are given", func(t *testing.T) {
 		t.Parallel()
 		// given
-		owner, authors := " rios0rios0 ", "rios0rios0, rios0rios0-bot"
+		owner, authors := " rios0rios0 ", "rios0rios0-bot, renovate-like-bot"
 
 		// when
 		input, err := parseInput(owner, authors, true, withToken)
@@ -31,9 +31,21 @@ func TestParseInput(t *testing.T) {
 		require.NoError(t, err)
 		assert.Equal(t, commands.MarkAutoMergeInput{
 			Owner:   "rios0rios0",
-			Authors: []string{"rios0rios0", "rios0rios0-bot"},
+			Authors: []string{"rios0rios0-bot", "renovate-like-bot"},
 			DryRun:  true,
 		}, input)
+	})
+
+	t.Run("should refuse an author list that names the owner, the account that approves", func(t *testing.T) {
+		t.Parallel()
+		// given
+		owner, authors := "rios0rios0", "rios0rios0-bot, Rios0rios0"
+
+		// when
+		_, err := parseInput(owner, authors, false, withToken)
+
+		// then
+		require.ErrorContains(t, err, "must not name the owner")
 	})
 
 	t.Run("should accept GITHUB_TOKEN when GH_TOKEN is unset", func(t *testing.T) {

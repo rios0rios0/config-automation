@@ -89,6 +89,14 @@ func parseInput(
 	if err != nil {
 		return commands.MarkAutoMergeInput{}, err
 	}
+	for _, login := range logins {
+		if strings.EqualFold(login, owner) {
+			return commands.MarkAutoMergeInput{}, fmt.Errorf(
+				"--authors must not name the owner %q: it is the account that approves pull requests, so its own are never marked",
+				owner,
+			)
+		}
+	}
 	if getenv("GH_TOKEN") == "" && getenv("GITHUB_TOKEN") == "" {
 		return commands.MarkAutoMergeInput{}, errMissingToken
 	}

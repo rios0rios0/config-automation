@@ -118,6 +118,6 @@ preview a change to it locally and in a dispatch before switching it on. It need
 dry run, because GitHub's GraphQL API refuses anonymous calls:
 
 ```bash
-GH_TOKEN=<token> go run ./cmd/mark-auto-merge --owner rios0rios0 --authors rios0rios0,rios0rios0-bot --dry-run
+GH_TOKEN=<token> go run ./cmd/mark-auto-merge --owner rios0rios0 --authors rios0rios0-bot --dry-run
 gh workflow run auto-merge-marker.yaml -R rios0rios0/config-automation -f dry_run=true
 ```

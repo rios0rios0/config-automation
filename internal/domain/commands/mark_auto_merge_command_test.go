@@ -62,9 +62,10 @@ func markInput(dryRun bool) commands.MarkAutoMergeInput {
 func TestMarkAutoMergeCommand(t *testing.T) {
 	t.Parallel()
 
-	t.Run("should call OnMark when a pull request of an author is ready to be marked", func(t *testing.T) {
+	t.Run("should call OnMark for the bot's pull request and OnSkip for the owner's own", func(t *testing.T) {
 		t.Parallel()
-		// given
+		// given: even with the owner on the author list, its own pull request
+		// is never marked, because the owner is the account that approves.
 		botPullRequest := builders.NewOpenPullRequestBuilder().WithNumber(7).Build()
 		ownPullRequest := builders.NewOpenPullRequestBuilder().WithNumber(3).WithAuthor("rios0rios0").Build()
 		repository := doubles.NewInMemoryOpenPullRequestsRepository().
@@ -76,13 +77,13 @@ func TestMarkAutoMergeCommand(t *testing.T) {
 
 		// then
 		require.NoError(t, run.runError)
-		assert.Equal(t, []string{"rios0rios0/example#3", "rios0rios0/example#7"}, run.marked)
-		assert.Equal(t, []bool{true, true}, run.applied)
+		assert.Equal(t, []string{"rios0rios0/example#7"}, run.marked)
+		assert.Equal(t, []bool{true}, run.applied)
 		assert.Equal(t, []doubles.EnabledAutoMerge{
-			{PullRequestID: ownPullRequest.ID, Method: entities.AutoMergeMethod},
 			{PullRequestID: botPullRequest.ID, Method: entities.AutoMergeMethod},
 		}, repository.Enabled)
-		assert.Equal(t, &commands.MarkAutoMergeSummary{Marked: 2}, run.summary)
+		assert.Equal(t, map[string]string{"rios0rios0/example#3": entities.AutoMergeSkipOwnersOwn}, run.skipped)
+		assert.Equal(t, &commands.MarkAutoMergeSummary{Marked: 1, Skipped: 1}, run.summary)
 	})
 
 	t.Run("should call OnMark without marking anything when the run is dry", func(t *testing.T) {
@@ -121,8 +122,8 @@ func TestMarkAutoMergeCommand(t *testing.T) {
 		t.Parallel()
 		// given
 		repository := doubles.NewInMemoryOpenPullRequestsRepository().
-			WithOpen("rios0rios0", builders.NewOpenPullRequestBuilder().
-				WithNumber(9).WithAuthor("rios0rios0").WithAutoMergeToggledOff().Build())
+			WithOpen("rios0rios0-bot", builders.NewOpenPullRequestBuilder().
+				WithNumber(9).WithAutoMergeToggledOff().Build())
 
 		// when
 		run := executeMarkAutoMerge(repository, markInput(false))

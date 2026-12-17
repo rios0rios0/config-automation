@@ -87,7 +87,7 @@ jobs:
           OWNER: ${{ matrix.owner.name }}
           # The accounts whose pull requests are marked. A repository variable
           # overrides the default without a change here.
-          AUTHORS: ${{ vars.AUTO_MERGE_AUTHORS || 'rios0rios0,rios0rios0-bot' }}
+          AUTHORS: ${{ vars.AUTO_MERGE_AUTHORS || 'rios0rios0-bot' }}
           ENABLED: ${{ vars.AUTO_MERGE_MARKER_ENABLED }}
           DRY_RUN: ${{ inputs.dry_run }}
         run: |
