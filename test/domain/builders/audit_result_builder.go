@@ -104,6 +104,53 @@ func (b *AuditResultBuilder) WithRuleset(rs *entities.Ruleset) *AuditResultBuild
 	return b
 }
 
+// WithGateChecks records the CI gate checks every recent merge carried,
+// read from DesiredGateSampleSize merged pull requests unless
+// WithPartialGateChecks says otherwise; with no arguments, no gate on all
+// of them.
+func (b *AuditResultBuilder) WithGateChecks(contexts ...string) *AuditResultBuilder {
+	b.audit.GateChecks = append([]string{}, contexts...)
+	if b.audit.GatePullRequests == 0 {
+		b.audit.GatePullRequests = entities.DesiredGateSampleSize
+	}
+	return b
+}
+
+// WithNoMergedPullRequests mimics a read of a repository that never
+// merged a pull request: nothing to read the gate from.
+func (b *AuditResultBuilder) WithNoMergedPullRequests() *AuditResultBuilder {
+	b.audit.GateChecks = []string{}
+	b.audit.PartialGateChecks = []entities.PartialGateCheck{}
+	b.audit.GatePullRequests = 0
+	return b
+}
+
+// WithPartialGateChecks records gate checks only some of the
+// `pullRequests` recent merges carried, which the ruleset must not require.
+func (b *AuditResultBuilder) WithPartialGateChecks(
+	pullRequests int,
+	partial ...entities.PartialGateCheck,
+) *AuditResultBuilder {
+	b.audit.GatePullRequests = pullRequests
+	b.audit.PartialGateChecks = append([]entities.PartialGateCheck{}, partial...)
+	return b
+}
+
+// WithGateChecksError mimics a check-run read that failed, which leaves
+// GateChecks nil.
+func (b *AuditResultBuilder) WithGateChecksError(msg string) *AuditResultBuilder {
+	b.audit.GateChecks = nil
+	b.audit.GateChecksError = msg
+	return b
+}
+
+// WithRequiredStatusChecks sets the checks the seeded ruleset requires.
+// Call it after WithRuleset, which replaces the whole ruleset.
+func (b *AuditResultBuilder) WithRequiredStatusChecks(checks ...entities.RequiredStatusCheck) *AuditResultBuilder {
+	b.audit.Ruleset.RequiredStatusChecks = checks
+	return b
+}
+
 func (b *AuditResultBuilder) WithAuditError(msg string) *AuditResultBuilder {
 	b.audit.AuditError = msg
 	return b

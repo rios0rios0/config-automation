@@ -14,7 +14,7 @@ The CLI takes its owners from the `HARDEN_OWNER` environment variable, a comma-s
 
 ## Features
 
-- **Repo compliance audit** — daily cron that fails CI if any repo in any configured owner drifts from the hardening policy (Dependabot, secret scanning, push protection, immutable releases, branch protection, `main-protection` ruleset, merge settings, wiki/projects flags, and GitHub Actions disabled on forks).
+- **Repo compliance audit** — daily cron that fails CI if any repo in any configured owner drifts from the hardening policy (Dependabot, secret scanning, push protection, immutable releases, branch protection, `main-protection` ruleset with the CI gate as a required check, merge settings, wiki/projects flags, and GitHub Actions disabled on forks).
 - **Config and docs refresh** — weekly matrix job that runs Claude Code prompt-audit and refresh against eligible non-fork, non-archived, non-disabled repos, updates the in-scope configuration and documentation files only when they've drifted, records the change using the repository's changelog convention, and opens a single PR per repo. `AGENTS.md` is each repository's instruction file, with a one-line `CLAUDE.md` importing it; the refresh moves legacy `CLAUDE.md` guidance into that layout, then audits and refines `AGENTS.md` alongside existing skills and references, agents, custom commands, README, and CONTRIBUTING. It also keeps the [shared ignore rules](#shared-ignore-rules) of [`pipelines`](https://github.com/rios0rios0/pipelines) in each repository's `.gitignore`. Exact paths are discovered separately for each repository. The whole refresh is the `refresh-docs` Go CLI, so the same code runs on GitHub (this repository's workflow) and on Azure DevOps (a [jobs template](#running-on-azure-devops) another organization pins).
 - **Sonar analysis policy** — daily job that applies the fleet's SonarQube Cloud analysis policy to every project of the `rios0rios0` organization: it adds the `sonar.issue.ignore.multicriteria` pairs the fleet needs and triages the findings those rules already raised. Today the policy silences `githubactions:S7637` ("use a full commit SHA") on YAML, because every repository calls the shared CI as `uses: rios0rios0/pipelines/.github/workflows/<name>.yaml@main` and that floating reference is deliberate.
 - **Release reconciliation** — weekly job that diffs every repo's released `CHANGELOG.md` versions against its git tags and re-pushes a missing tag at its bump commit, re-triggering the [`pipelines`](https://github.com/rios0rios0/pipelines) tag-push delivery path to recover a "bumped but never released" gap (a bump whose `main` run failed the quality gate). It pushes only a version above the repository's highest SemVer tag, because a tag push deploys: a lower version is a bump a later release superseded, and is skipped and logged. Delegates detection to the single-sourced pipelines primitive and reuses the same per-owner refresh PATs — no new secret required.
@@ -71,6 +71,11 @@ owner's repositories, lasting 366 days or less, and read-only:
 GitHub's REST API shows a repository's merge settings only to a token that can push, so the audit
 reads them through GraphQL, which shows them to any token that can read the repository: a read-only
 token is enough, and giving it `Contents: write` to read them would undo that.
+
+The CI gate's reads — a repository's closed pull requests and a commit's check runs — answer an
+anonymous request on a public repository, the only kind the gate covers, so they should need no
+permission of their own. That was checked without a token, not with the audit token itself: the
+first scheduled audit's `CI gate:` line must show 0 unreadable.
 
 While an owner's `AUDIT_*` secret is unset, the audit falls back to that owner's bot token, which
 then needs these reads too.
@@ -582,6 +587,29 @@ The CLI follows the 5-phase compliance model:
   default branch. That is `main` on every repository of our own, but a fork keeps its upstream's `master` or a
   working branch of its own, so the audit and phase 4 never assume `main`: the ruleset names the default branch
   as `refs/heads/<branch>` and is also accepted when it targets `~DEFAULT_BRANCH`.
+
+  **The ruleset requires the CI gate**: the `gate` job the shared CI workflows of
+  [`pipelines`](https://github.com/rios0rios0/pipelines) run after every other CI job, which fails when any of
+  them failed or was cancelled. Its check carries the names of the jobs that called the workflow
+  (`default / gate`), so the audit reads them from each public repository of our own: the check runs GitHub
+  Actions reported on the head commits of the last five pull requests merged into the default branch, keeping
+  those whose last ` / ` segment is `gate`. The ruleset's `required_status_checks` rule must list exactly the
+  gates **every one** of those merges carried, each pinned to GitHub Actions (`integration_id` 15368, so a
+  commit status of the same name never counts) and without requiring an up-to-date branch; a difference is
+  reported as `ruleset_required_checks=<current>(want <found>)` and phase 4 rewrites the ruleset. A job that
+  calls the shared workflow can carry a job-level `if:` that skips it, gate included, on some pull requests,
+  and requiring that gate would hold each of them forever, so a gate only some merges carried is never
+  required: the summary names it (`build / gate on 3 of 5 recent merges, so not required`), and a required
+  one that a recent merge lacked — a renamed caller job, a pull request merged without CI — is dropped. One
+  admin-bypass merge of a pull request without CI therefore drops the gate until five gated merges bring it
+  back, and the audit shows it. The intersection is a sample, not a proof: a conditional gate present on five
+  consecutive merges is still required, and the next pull request that skips it waits until a bypass merge
+  drops it. When the checks cannot be read, or the repository never merged a pull request, nothing is
+  reported, and a rewrite for another drift keeps whatever the ruleset already requires. The summary counts
+  each state (`CI gate: N required, N drifted, N without a gate check yet, N unreadable`). Forks and private
+  repositories are not checked. The admin bypass covers this rule too, so the owner can still merge without
+  the gate; every other account, the bot included, waits for it, and so does a pull request the auto-merge
+  marker marked.
 - **Phase 5** (`--phase 5`) — re-audits and diffs against the phase-1 snapshot.
 - **`--dry-run`** — runs phases 1-4 with no side effects; prints "would apply" for every mutation.
 

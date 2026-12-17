@@ -15,6 +15,7 @@ type AuditRepositoriesCommand struct {
 	reposRepo            repositories.Repository
 	securityRepo         repositories.SecuritySettingsRepository
 	branchProtectionRepo repositories.BranchProtectionsRepository
+	checkRunsRepo        repositories.CheckRunsRepository
 }
 
 // NewAuditRepositoriesCommand is the constructor the composition root calls.
@@ -22,11 +23,13 @@ func NewAuditRepositoriesCommand(
 	reposRepo repositories.Repository,
 	securityRepo repositories.SecuritySettingsRepository,
 	branchProtectionRepo repositories.BranchProtectionsRepository,
+	checkRunsRepo repositories.CheckRunsRepository,
 ) *AuditRepositoriesCommand {
 	return &AuditRepositoriesCommand{
 		reposRepo:            reposRepo,
 		securityRepo:         securityRepo,
 		branchProtectionRepo: branchProtectionRepo,
+		checkRunsRepo:        checkRunsRepo,
 	}
 }
 
@@ -138,10 +141,39 @@ func (c AuditRepositoriesCommand) auditOne(
 		}
 	}
 
-	return entities.AuditResult{
+	audit := entities.AuditResult{
 		Repository:       detailed,
 		Security:         security,
 		BranchProtection: protection,
 		Ruleset:          ruleset,
 	}
+	c.findGateChecks(ctx, owner, &audit)
+	return audit
+}
+
+// findGateChecks reads the CI gate checks the ruleset must require — the
+// ones every recently merged pull request carried — only where the rule
+// covers the repository (AuditResult.CoversCIGate). A
+// failed read is recorded in GateChecksError, never as an AuditError:
+// that would make phases 2-4 skip the repository over a read that only
+// refines one rule, and phase 4 then carries the ruleset's current
+// checks forward instead.
+func (c AuditRepositoriesCommand) findGateChecks(ctx context.Context, owner string, audit *entities.AuditResult) {
+	if !audit.CoversCIGate() {
+		return
+	}
+	pullRequests, err := c.checkRunsRepo.FindAllByRecentMergedPullRequests(
+		ctx,
+		owner,
+		audit.Repository.Name,
+		audit.Repository.ProtectedBranch(),
+		entities.GitHubActionsAppID,
+		entities.DesiredGateSampleSize,
+	)
+	if err != nil {
+		audit.GateChecksError = err.Error()
+		return
+	}
+	audit.GateChecks, audit.PartialGateChecks = entities.SplitGateChecks(pullRequests)
+	audit.GatePullRequests = len(pullRequests)
 }

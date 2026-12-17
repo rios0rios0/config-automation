@@ -165,3 +165,45 @@ func qualifiedNames(audits []entities.AuditResult) []string {
 	}
 	return names
 }
+
+func TestGateSummaryLines(t *testing.T) {
+	t.Parallel()
+
+	t.Run("should count every CI gate state and name each partial gate and unreadable repository", func(t *testing.T) {
+		t.Parallel()
+		// given
+		gate := entities.RequiredStatusCheck{Context: "default / gate", IntegrationID: entities.GitHubActionsAppID}
+		audits := []entities.AuditResult{
+			builders.NewAuditResultBuilder().
+				WithRepository(builders.NewRepositoryBuilder().WithName("required").Build()).
+				WithGateChecks("default / gate").WithRequiredStatusChecks(gate).Build(),
+			builders.NewAuditResultBuilder().
+				WithRepository(builders.NewRepositoryBuilder().WithName("drifted").Build()).
+				WithGateChecks("default / gate").Build(),
+			builders.NewAuditResultBuilder().
+				WithRepository(builders.NewRepositoryBuilder().WithName("pending").Build()).
+				WithGateChecks().Build(),
+			builders.NewAuditResultBuilder().
+				WithRepository(builders.NewRepositoryBuilder().WithName("unreadable").Build()).
+				WithGateChecksError("403 Forbidden").Build(),
+			builders.NewAuditResultBuilder().
+				WithRepository(builders.NewRepositoryBuilder().WithName("addons").Build()).
+				WithGateChecks("checks / gate").WithRequiredStatusChecks(entities.RequiredStatusCheck{
+				Context: "checks / gate", IntegrationID: entities.GitHubActionsAppID,
+			}).
+				WithPartialGateChecks(5, entities.PartialGateCheck{Context: "build / gate", PullRequests: 3}).Build(),
+			builders.NewAuditResultBuilder().
+				WithRepository(builders.NewRepositoryBuilder().WithName("private").AsPrivate().Build()).Build(),
+		}
+
+		// when
+		lines := gateSummaryLines(audits)
+
+		// then
+		assert.Equal(t, []string{
+			"CI gate: 2 required, 1 drifted, 1 without a gate check yet, 1 unreadable",
+			"  - rios0rios0/unreadable: could not read its checks: 403 Forbidden",
+			"  - rios0rios0/addons: build / gate on 3 of 5 recent merges, so not required",
+		}, lines)
+	})
+}

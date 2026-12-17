@@ -1,6 +1,13 @@
 package entities
 
-import "slices"
+import (
+	"fmt"
+	"slices"
+	"strings"
+)
+
+// noneLabel renders an empty list in an issue string or a report.
+const noneLabel = "none"
 
 // DefaultBranchRefPattern is GitHub's ruleset ref pattern for "whatever
 // the repository's default branch is". A ruleset that includes it covers
@@ -14,12 +21,23 @@ func BranchRef(branch string) string {
 	return "refs/heads/" + branch
 }
 
+// RequiredStatusCheck is one entry of a ruleset's `required_status_checks`
+// rule: the check's name, which GitHub calls its context, and the GitHub
+// App that must report it. IntegrationID 0 means any source, which a
+// commit status of the same name, posted by anyone with write access,
+// would satisfy.
+type RequiredStatusCheck struct {
+	Context       string
+	IntegrationID int64
+}
+
 // Ruleset is the subset of GitHub's ruleset body that the compliance
 // policy enforces: the `main-protection` ruleset with the
 // `non_fast_forward` rule targeting the repository's default branch
 // (Repository.ProtectedBranch), a `pull_request` rule pinning the allowed
-// merge methods, and a bypass actor for the repository admin role so the
-// owner can still force-push. The name predates forks whose default
+// merge methods, a `required_status_checks` rule requiring the CI gate
+// (AuditResult.GateChecks), and a bypass actor for the repository admin
+// role so the owner can still force-push. The name predates forks whose default
 // branch is not `main`; it stays, because renaming it would turn every
 // existing ruleset into "missing" and every create into a 422.
 //
@@ -45,6 +63,12 @@ type Ruleset struct {
 	// the repository's default branch, which the ruleset does not carry.
 	IncludedRefs []string
 	AdminBypass  bool
+	// RequiredStatusChecks is the `required_status_checks` rule's list,
+	// verbatim. Nil means the ruleset has no such rule.
+	RequiredStatusChecks []RequiredStatusCheck
+	// StrictStatusChecks is the rule's `strict_required_status_checks_policy`:
+	// a pull request must be up to date with its base before it merges.
+	StrictStatusChecks bool
 }
 
 // TargetsBranch reports whether the ruleset applies to the given branch:
@@ -84,4 +108,53 @@ func (r Ruleset) IsCompliant(branch string) bool {
 		r.HasAllowedMergeMethods(DesiredAllowedMergeMethods()) &&
 		r.TargetsBranch(branch) &&
 		r.AdminBypass
+}
+
+// RequiresStatusChecks reports whether the ruleset's
+// `required_status_checks` rule requires exactly `want`, each from the
+// same app, order independent, without the strict up-to-date policy. A
+// superset is not compliant either: requiring a check that CI no longer
+// reports would hold every pull request forever.
+func (r Ruleset) RequiresStatusChecks(want []RequiredStatusCheck) bool {
+	if r.StrictStatusChecks || len(r.RequiredStatusChecks) != len(want) {
+		return false
+	}
+	seen := make(map[RequiredStatusCheck]struct{}, len(r.RequiredStatusChecks))
+	for _, check := range r.RequiredStatusChecks {
+		seen[check] = struct{}{}
+	}
+	for _, check := range want {
+		if _, ok := seen[check]; !ok {
+			return false
+		}
+	}
+	return true
+}
+
+// RequiredStatusChecksLabel renders the ruleset's required checks for an
+// issue string or a before/after report: the contexts, sorted and joined
+// with `+`, each marked with its app when that is not GitHub Actions
+// (`@any` for no app at all), and ` (strict)` when the rule requires an
+// up-to-date branch. `none` when the ruleset requires no check.
+func (r Ruleset) RequiredStatusChecksLabel() string {
+	if len(r.RequiredStatusChecks) == 0 {
+		return noneLabel
+	}
+	labels := make([]string, 0, len(r.RequiredStatusChecks))
+	for _, check := range r.RequiredStatusChecks {
+		switch check.IntegrationID {
+		case GitHubActionsAppID:
+			labels = append(labels, check.Context)
+		case 0:
+			labels = append(labels, check.Context+"@any")
+		default:
+			labels = append(labels, fmt.Sprintf("%s@%d", check.Context, check.IntegrationID))
+		}
+	}
+	slices.Sort(labels)
+	label := strings.Join(labels, "+")
+	if r.StrictStatusChecks {
+		label += " (strict)"
+	}
+	return label
 }

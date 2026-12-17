@@ -78,7 +78,7 @@ func TestApplyBranchProtectionCommand(t *testing.T) {
 		// given — protection is already in place on `master`; only the
 		// ruleset still points at a `main` the repository does not have.
 		fork := builders.NewRepositoryBuilder().WithName("forked").AsFork().WithDefaultBranch("master").Build()
-		onMain := commands.DesiredRuleset("main")
+		onMain := commands.DesiredRuleset("main", nil)
 		onMain.ID = 4242
 		audit := builders.NewAuditResultBuilder().WithRepository(fork).WithRuleset(&onMain).Build()
 		protectionRepo := doubles.NewInMemoryBranchProtectionsRepository()

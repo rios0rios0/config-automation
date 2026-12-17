@@ -110,7 +110,7 @@ func (c ApplyBranchProtectionCommand) applyOne(
 		}
 		mutated = true
 	}
-	if audit.Ruleset == nil || !audit.Ruleset.IsCompliant(audit.Repository.ProtectedBranch()) {
+	if !audit.IsRulesetCompliant() {
 		if !c.applyRuleset(ctx, input, audit, listeners) {
 			return false
 		}
@@ -196,7 +196,7 @@ func (c ApplyBranchProtectionCommand) applyRuleset(
 			input.Owner,
 			audit.Repository.Name,
 			audit.Ruleset.ID,
-			DesiredRuleset(audit.Repository.ProtectedBranch()),
+			DesiredRuleset(audit.Repository.ProtectedBranch(), audit.DesiredRequiredStatusChecks()),
 		)
 		if err != nil {
 			listeners.OnError(audit.Repository.Name, fmt.Errorf("updating ruleset: %w", err))
@@ -207,7 +207,7 @@ func (c ApplyBranchProtectionCommand) applyRuleset(
 			ctx,
 			input.Owner,
 			audit.Repository.Name,
-			DesiredRuleset(audit.Repository.ProtectedBranch()),
+			DesiredRuleset(audit.Repository.ProtectedBranch(), audit.DesiredRequiredStatusChecks()),
 		)
 		if err != nil {
 			listeners.OnError(audit.Repository.Name, fmt.Errorf("creating ruleset: %w", err))
@@ -247,27 +247,32 @@ func DesiredBranchProtection() entities.BranchProtection {
 }
 
 // DesiredRuleset returns the canonical ruleset body for a repository
-// whose protected branch is `branch`. It names the branch explicitly
+// whose protected branch is `branch` and whose CI reports the
+// `requiredChecks` (AuditResult.DesiredRequiredStatusChecks): with none,
+// the body carries no `required_status_checks` rule and is the same body
+// every ruleset had before the CI gate. It names the branch explicitly
 // (`refs/heads/<branch>`) rather than GitHub's `~DEFAULT_BRANCH`
 // pattern, so the ruleset and classic branch protection always cover the
 // same named branch, and every repository already on `refs/heads/main`
 // keeps a byte-identical body. Admin bypass is
 // always included so the owner can force-push when they need to — which
 // also means the repository admin is not subject to the merge-method
-// restriction. GitHub scopes a bypass actor to the whole ruleset, not to
-// individual rules, so the two cannot be separated without splitting
-// this into a second bypass-free ruleset. The restriction therefore
-// binds every collaborator and every bot, and is a guardrail rather than
-// a lock for the owner — the same posture as branch protection here,
-// which runs with EnforceAdmins false.
-func DesiredRuleset(branch string) entities.Ruleset {
+// restriction, or from the CI gate. GitHub scopes a bypass actor to the
+// whole ruleset, not to individual rules, so the two cannot be separated
+// without splitting this into a second bypass-free ruleset. The
+// restrictions therefore bind every collaborator and every bot — a pull
+// request the bot marked for auto-merge waits for the gate — and are a
+// guardrail rather than a lock for the owner — the same posture as
+// branch protection here, which runs with EnforceAdmins false.
+func DesiredRuleset(branch string, requiredChecks []entities.RequiredStatusCheck) entities.Ruleset {
 	return entities.Ruleset{
-		Name:                entities.DesiredRulesetName,
-		Enforcement:         "active",
-		HasNonFastForward:   true,
-		AllowedMergeMethods: entities.DesiredAllowedMergeMethods(),
-		IncludedRefs:        []string{entities.BranchRef(branch)},
-		AdminBypass:         true,
+		Name:                 entities.DesiredRulesetName,
+		Enforcement:          "active",
+		HasNonFastForward:    true,
+		AllowedMergeMethods:  entities.DesiredAllowedMergeMethods(),
+		IncludedRefs:         []string{entities.BranchRef(branch)},
+		AdminBypass:          true,
+		RequiredStatusChecks: requiredChecks,
 	}
 }
 

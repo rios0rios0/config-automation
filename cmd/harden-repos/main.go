@@ -691,6 +691,55 @@ func printSummary(audits []entities.AuditResult) {
 	}
 	fmt.Fprintf(os.Stdout, "\nSummary: %d repos (%d public, %d private, %d forks)\n", total, public, private, forks)
 	fmt.Fprintf(os.Stdout, "Branch protection: %d enabled, %d unavailable\n", protected, unavailable)
+	printGateSummary(audits)
+}
+
+// printGateSummary is the CI gate rule's informational note. The rule
+// reports an issue only for a repository whose ruleset does not require
+// exactly the gates every recent merge carried (`drifted`); a repository
+// without such a gate, a gate only some recent merges carried, and checks
+// that could not be read are no issue, so this is where those show.
+func printGateSummary(audits []entities.AuditResult) {
+	for _, line := range gateSummaryLines(audits) {
+		fmt.Fprintln(os.Stdout, line)
+	}
+}
+
+// gateSummaryLines renders printGateSummary's note: the count of each
+// state, then every gate only some recent merges carried, and every
+// repository whose checks could not be read, with the error.
+func gateSummaryLines(audits []entities.AuditResult) []string {
+	counts := map[entities.GateState]int{
+		entities.GateStateNotCovered: 0,
+		entities.GateStateUnreadable: 0,
+		entities.GateStateNone:       0,
+		entities.GateStateRequired:   0,
+		entities.GateStateDrifted:    0,
+	}
+	for _, a := range audits {
+		counts[a.GateState()]++
+	}
+	lines := []string{fmt.Sprintf(
+		"CI gate: %d required, %d drifted, %d without a gate check yet, %d unreadable",
+		counts[entities.GateStateRequired],
+		counts[entities.GateStateDrifted],
+		counts[entities.GateStateNone],
+		counts[entities.GateStateUnreadable],
+	)}
+	for _, a := range audits {
+		for _, partial := range a.PartialGateChecks {
+			lines = append(lines, fmt.Sprintf(
+				"  - %s: %s on %d of %d recent merges, so not required",
+				a.Repository.QualifiedName(), partial.Context, partial.PullRequests, a.GatePullRequests,
+			))
+		}
+		if a.GateState() == entities.GateStateUnreadable {
+			lines = append(lines, fmt.Sprintf(
+				"  - %s: could not read its checks: %s", a.Repository.QualifiedName(), a.GateChecksError,
+			))
+		}
+	}
+	return lines
 }
 
 func printNonComplianceReport(audits []entities.AuditResult, nonCompliant int) {

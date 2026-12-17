@@ -212,6 +212,7 @@ func mapRulesetToEntity(rs *github.RepositoryRuleset) entities.Ruleset {
 	entity.HasNonFastForward = hasNonFastForwardRule(rs.Rules)
 	entity.AllowedMergeMethods = allowedMergeMethods(rs.Rules)
 	entity.IncludedRefs = includedRefs(rs.Conditions)
+	entity.RequiredStatusChecks, entity.StrictStatusChecks = requiredStatusChecks(rs.Rules)
 	return entity
 }
 
@@ -247,6 +248,27 @@ func allowedMergeMethods(rules *github.RepositoryRulesetRules) []string {
 		methods = append(methods, string(method))
 	}
 	return methods
+}
+
+// requiredStatusChecks reads the required_status_checks rule: its checks
+// verbatim, an absent integration_id as 0 (any source), and its strict
+// up-to-date policy. Nil checks when the ruleset has no such rule.
+func requiredStatusChecks(rules *github.RepositoryRulesetRules) ([]entities.RequiredStatusCheck, bool) {
+	if rules == nil || rules.RequiredStatusChecks == nil {
+		return nil, false
+	}
+	checks := make([]entities.RequiredStatusCheck, 0, len(rules.RequiredStatusChecks.RequiredStatusChecks))
+	for _, check := range rules.RequiredStatusChecks.RequiredStatusChecks {
+		if check == nil {
+			continue
+		}
+		entry := entities.RequiredStatusCheck{Context: check.Context}
+		if check.IntegrationID != nil {
+			entry.IntegrationID = *check.IntegrationID
+		}
+		checks = append(checks, entry)
+	}
+	return checks, rules.RequiredStatusChecks.StrictRequiredStatusChecksPolicy
 }
 
 // includedRefs reads the ref-name condition's include list verbatim.
@@ -296,9 +318,10 @@ func includeOrEmpty(refs []string) []string {
 	return slices.Clone(refs)
 }
 
-// buildRulesetRules assembles the two rules the policy carries:
-// `non_fast_forward` (blocks force pushes) and `pull_request` (pins the
-// merge methods). The pull_request rule's review settings mirror
+// buildRulesetRules assembles the rules the policy carries:
+// `non_fast_forward` (blocks force pushes), `pull_request` (pins the
+// merge methods) and, only when there are checks to require,
+// `required_status_checks` (the CI gate, buildRequiredStatusChecksRule). The pull_request rule's review settings mirror
 // DesiredBranchProtection so the ruleset and classic branch protection
 // state the same review policy instead of stacking two different ones —
 // GitHub applies the strictest of the two, so a mismatch here would
@@ -327,7 +350,34 @@ func buildRulesetRules(ruleset entities.Ruleset) *github.RepositoryRulesetRules 
 			RequiredReviewThreadResolution: true,
 		}
 	}
+	rules.RequiredStatusChecks = buildRequiredStatusChecksRule(ruleset)
 	return rules
+}
+
+// buildRequiredStatusChecksRule returns the required_status_checks rule
+// for the ruleset's checks, or nil for none, which leaves the rule out:
+// a ruleset with no gate to require keeps the exact body it had before
+// the rule existed. Each check names its integration_id, so only that
+// app's check run satisfies it, and the rule is enforced when a branch is
+// created too (`do_not_enforce_on_create` false), which on the default
+// branch never comes up.
+func buildRequiredStatusChecksRule(ruleset entities.Ruleset) *github.RequiredStatusChecksRuleParameters {
+	if len(ruleset.RequiredStatusChecks) == 0 {
+		return nil
+	}
+	checks := make([]*github.RuleStatusCheck, 0, len(ruleset.RequiredStatusChecks))
+	for _, check := range ruleset.RequiredStatusChecks {
+		entry := &github.RuleStatusCheck{Context: check.Context}
+		if check.IntegrationID != 0 {
+			entry.IntegrationID = new(check.IntegrationID)
+		}
+		checks = append(checks, entry)
+	}
+	return &github.RequiredStatusChecksRuleParameters{
+		DoNotEnforceOnCreate:             new(false),
+		RequiredStatusChecks:             checks,
+		StrictRequiredStatusChecksPolicy: ruleset.StrictStatusChecks,
+	}
 }
 
 func isStatusCode(err error, status int) bool {

@@ -134,3 +134,32 @@ const (
 	RepositoryAdminActorType = "RepositoryRole"
 	RepositoryAdminActorID   = 5
 )
+
+// DesiredGateSampleSize is how many of the pull requests most recently
+// merged into the default branch the audit reads the CI gate from; the
+// ruleset requires only the gate checks every one of them carried
+// (SplitGateChecks), fewer pull requests when fewer were merged.
+const DesiredGateSampleSize = 5
+
+// GitHubActionsAppID is the GitHub App ID of GitHub Actions. The audit
+// reads gate checks from this app alone, and the ruleset pins each one to
+// it (`integration_id`), so a commit status of the same name, which anyone
+// with write access can post, never satisfies the rule.
+const GitHubActionsAppID int64 = 15368
+
+// DesiredGateStatusChecks returns the `required_status_checks` entries
+// the policy wants for the given gate checks: each pinned to GitHub
+// Actions. The rule is written without the strict up-to-date policy, for
+// the reason DesiredRepoSettings gives for AllowUpdateBranch: the policy
+// never requires a branch to be up to date before it merges. Returns nil
+// for no checks, which phase 4 writes as no rule at all.
+func DesiredGateStatusChecks(contexts []string) []RequiredStatusCheck {
+	if len(contexts) == 0 {
+		return nil
+	}
+	checks := make([]RequiredStatusCheck, 0, len(contexts))
+	for _, context := range contexts {
+		checks = append(checks, RequiredStatusCheck{Context: context, IntegrationID: GitHubActionsAppID})
+	}
+	return checks
+}

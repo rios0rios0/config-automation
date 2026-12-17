@@ -243,3 +243,111 @@ func TestRulesetTargetsBranch(t *testing.T) {
 		assert.False(t, result)
 	})
 }
+
+func TestRulesetRequiresStatusChecks(t *testing.T) {
+	t.Parallel()
+
+	gate := entities.RequiredStatusCheck{Context: "default / gate", IntegrationID: entities.GitHubActionsAppID}
+	checksGate := entities.RequiredStatusCheck{Context: "checks / gate", IntegrationID: entities.GitHubActionsAppID}
+
+	t.Run("should report compliant when the checks match exactly, in any order", func(t *testing.T) {
+		t.Parallel()
+		// given
+		ruleset := entities.Ruleset{RequiredStatusChecks: []entities.RequiredStatusCheck{gate, checksGate}}
+
+		// when
+		compliant := ruleset.RequiresStatusChecks([]entities.RequiredStatusCheck{checksGate, gate})
+
+		// then
+		assert.True(t, compliant)
+	})
+
+	t.Run("should reject a ruleset with no required_status_checks rule", func(t *testing.T) {
+		t.Parallel()
+		// given
+		ruleset := entities.Ruleset{}
+
+		// when
+		compliant := ruleset.RequiresStatusChecks([]entities.RequiredStatusCheck{gate})
+
+		// then
+		assert.False(t, compliant)
+	})
+
+	t.Run("should reject a superset that still requires a check CI no longer reports", func(t *testing.T) {
+		t.Parallel()
+		// given — a caller job renamed from `default` to `ci`: the old name
+		// would hold every pull request forever.
+		renamed := entities.RequiredStatusCheck{Context: "ci / gate", IntegrationID: entities.GitHubActionsAppID}
+		ruleset := entities.Ruleset{RequiredStatusChecks: []entities.RequiredStatusCheck{gate, renamed}}
+
+		// when
+		compliant := ruleset.RequiresStatusChecks([]entities.RequiredStatusCheck{renamed})
+
+		// then
+		assert.False(t, compliant)
+	})
+
+	t.Run("should reject a check any source can satisfy", func(t *testing.T) {
+		t.Parallel()
+		// given — no integration_id: a commit status of the same name, which
+		// anyone with write access can post, would satisfy it.
+		ruleset := entities.Ruleset{RequiredStatusChecks: []entities.RequiredStatusCheck{{Context: "default / gate"}}}
+
+		// when
+		compliant := ruleset.RequiresStatusChecks([]entities.RequiredStatusCheck{gate})
+
+		// then
+		assert.False(t, compliant)
+	})
+
+	t.Run("should reject the strict up-to-date policy", func(t *testing.T) {
+		t.Parallel()
+		// given
+		ruleset := entities.Ruleset{
+			RequiredStatusChecks: []entities.RequiredStatusCheck{gate},
+			StrictStatusChecks:   true,
+		}
+
+		// when
+		compliant := ruleset.RequiresStatusChecks([]entities.RequiredStatusCheck{gate})
+
+		// then
+		assert.False(t, compliant)
+	})
+}
+
+func TestRulesetRequiredStatusChecksLabel(t *testing.T) {
+	t.Parallel()
+
+	t.Run("should render none when the ruleset requires no check", func(t *testing.T) {
+		t.Parallel()
+		// given
+		ruleset := entities.Ruleset{}
+
+		// when
+		label := ruleset.RequiredStatusChecksLabel()
+
+		// then
+		assert.Equal(t, "none", label)
+	})
+
+	t.Run("should sort the checks and mark every source that is not GitHub Actions", func(t *testing.T) {
+		t.Parallel()
+		// given
+		ruleset := entities.Ruleset{
+			RequiredStatusChecks: []entities.RequiredStatusCheck{
+				{Context: "default / gate", IntegrationID: entities.GitHubActionsAppID},
+				{Context: "SonarCloud Code Analysis", IntegrationID: 12526},
+				{Context: "checks / gate"},
+			},
+			StrictStatusChecks: true,
+		}
+
+		// when
+		label := ruleset.RequiredStatusChecksLabel()
+
+		// then
+		assert.Equal(t, "SonarCloud Code Analysis@12526+checks / gate@any+default / gate (strict)", label)
+	})
+}
