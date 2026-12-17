@@ -32,8 +32,9 @@ var _ repositories.SecuritySettingsRepository = (*GoGithubSecuritySettingsReposi
 
 // FindByRepositoryName builds the full SecuritySettings for a repo:
 // secret scanning + push protection from the detail payload, Dependabot
-// alerts and automated security fixes from their endpoints, and the
-// repository-level GitHub Actions switch from the permissions endpoint.
+// alerts and automated security fixes from their endpoints, the
+// repository-level GitHub Actions switch from the permissions endpoint,
+// and immutable releases from their own endpoint.
 func (r GoGithubSecuritySettingsRepository) FindByRepositoryName(
 	ctx context.Context,
 	repo entities.Repository,
@@ -69,6 +70,11 @@ func (r GoGithubSecuritySettingsRepository) FindByRepositoryName(
 	actions, actionsErr := r.findActionsEnabled(ctx, repo.Owner, repo.Name)
 	if actionsErr == nil {
 		settings.ActionsEnabled = &actions
+	}
+
+	immutable, immutableErr := r.findImmutableReleases(ctx, repo.Owner, repo.Name)
+	if immutableErr == nil {
+		settings.ImmutableReleases = &immutable
 	}
 
 	return settings, nil
@@ -110,6 +116,12 @@ func (r GoGithubSecuritySettingsRepository) DisableActions(ctx context.Context, 
 	_, _, err := r.client.Repositories.UpdateActionsPermissions(ctx, owner, name, github.ActionsPermissionsRepository{
 		Enabled: false,
 	})
+	return err
+}
+
+// EnableImmutableReleases turns immutable releases on.
+func (r GoGithubSecuritySettingsRepository) EnableImmutableReleases(ctx context.Context, owner, name string) error {
+	_, err := r.client.Repositories.EnableImmutableReleases(ctx, owner, name)
 	return err
 }
 
@@ -180,4 +192,27 @@ func (r GoGithubSecuritySettingsRepository) findActionsEnabled(
 		return false, errors.New("actions permissions payload has no enabled field")
 	}
 	return *permissions.Enabled, nil
+}
+
+// findImmutableReleases reads the immutable releases setting. GitHub
+// answers 200 with `enabled` either way; the 404 its documentation gives
+// for "not enabled" reads as off too. Any other failure — or a 200
+// without the field — is surfaced as an error so the caller leaves
+// ImmutableReleases nil (unknown) rather than recording a state it never
+// saw. The read needs `Administration: read`, which the audit tokens hold.
+func (r GoGithubSecuritySettingsRepository) findImmutableReleases(
+	ctx context.Context,
+	owner, name string,
+) (bool, error) {
+	status, _, err := r.client.Repositories.AreImmutableReleasesEnabled(ctx, owner, name)
+	if err != nil {
+		if isStatusCode(err, http.StatusNotFound) {
+			return false, nil
+		}
+		return false, err
+	}
+	if status == nil || status.Enabled == nil {
+		return false, errors.New("immutable releases payload has no enabled field")
+	}
+	return *status.Enabled, nil
 }

@@ -8,11 +8,11 @@ import (
 	"github.com/rios0rios0/config-automation/internal/domain/repositories"
 )
 
-// ApplySecuritySettingsCommand runs phase 3: enable secret scanning,
-// push protection, Dependabot alerts, and automated security fixes on
-// every eligible repo (public, non-fork), and disable GitHub Actions on
-// every fork. Forks are exempt from the first three and private repos
-// from secret scanning, per the policy carve-outs.
+// ApplySecuritySettingsCommand runs phase 3: on every repo of our own
+// (non-fork) it enables Dependabot alerts, automated security fixes, and
+// immutable releases, plus secret scanning and push protection when the
+// repo is public; on every fork it disables GitHub Actions instead, per
+// the policy carve-outs.
 type ApplySecuritySettingsCommand struct {
 	securityRepo repositories.SecuritySettingsRepository
 }
@@ -34,7 +34,7 @@ type ApplySecuritySettingsInput struct {
 
 // ApplySecuritySettingsChange describes one security-related mutation.
 // Action is a short stable tag ("secret_scanning", "dependabot_alerts",
-// "dependabot_updates", "actions_disabled").
+// "dependabot_updates", "immutable_releases", "actions_disabled").
 type ApplySecuritySettingsChange struct {
 	RepositoryName string
 	Action         string
@@ -48,7 +48,7 @@ type ApplySecuritySettingsChange struct {
 type ApplySecuritySettingsListeners struct {
 	OnChange  func(change ApplySecuritySettingsChange)
 	OnSkip    func(repoName, reason string)
-	OnSuccess func(secretScanningChanges, dependabotChanges, actionsChanges int)
+	OnSuccess func(secretScanningChanges, dependabotChanges, actionsChanges, immutableReleasesChanges int)
 	OnError   func(repoName string, err error)
 }
 
@@ -62,6 +62,7 @@ func (c ApplySecuritySettingsCommand) Execute(
 	secretScanningChanges := 0
 	dependabotChanges := 0
 	actionsChanges := 0
+	immutableReleasesChanges := 0
 
 	for _, audit := range input.Audits {
 		if audit.AuditError != "" {
@@ -71,12 +72,13 @@ func (c ApplySecuritySettingsCommand) Execute(
 			actionsChanges += c.applyFork(ctx, input, audit, listeners)
 			continue
 		}
-		secret, dependabot := c.applyOne(ctx, input, audit, listeners)
+		secret, dependabot, immutable := c.applyOne(ctx, input, audit, listeners)
 		secretScanningChanges += secret
 		dependabotChanges += dependabot
+		immutableReleasesChanges += immutable
 	}
 
-	listeners.OnSuccess(secretScanningChanges, dependabotChanges, actionsChanges)
+	listeners.OnSuccess(secretScanningChanges, dependabotChanges, actionsChanges, immutableReleasesChanges)
 }
 
 // applyFork enforces the one security rule a fork is subject to: GitHub
@@ -112,37 +114,43 @@ func (c ApplySecuritySettingsCommand) applyFork(
 	return 1
 }
 
-// applyOne runs the three security sub-applications for one non-fork
+// applyOne runs the four security sub-applications for one non-fork
 // audit. Matching the original `continue`-on-error semantics, any
 // sub-step that errors aborts the remaining sub-steps for this repo.
+// Immutable releases come last, so the newest rule can never hold back
+// the Dependabot steps that preceded it. An unknown setting is enforced,
+// not trusted, the same way an unknown dependabot_alerts is.
 func (c ApplySecuritySettingsCommand) applyOne(
 	ctx context.Context,
 	input ApplySecuritySettingsInput,
 	audit entities.AuditResult,
 	listeners ApplySecuritySettingsListeners,
-) (int, int) {
+) (int, int, int) {
 	secret := 0
 	dependabot := 0
 	if !audit.Repository.Private && !audit.Security.IsSecretScanningEnabled() {
 		if !c.applySecretScanning(ctx, input, audit, listeners) {
-			return secret, dependabot
+			return secret, dependabot, 0
 		}
 		secret++
 	}
 	alerts := audit.Security.DependabotAlerts
 	if alerts == nil || !*alerts {
 		if !c.applyDependabotAlerts(ctx, input, audit, listeners) {
-			return secret, dependabot
+			return secret, dependabot, 0
 		}
 		dependabot++
 	}
 	if !audit.Security.DependabotUpdates {
 		if !c.applyDependabotUpdates(ctx, input, audit, listeners) {
-			return secret, dependabot
+			return secret, dependabot, 0
 		}
 		dependabot++
 	}
-	return secret, dependabot
+	if audit.Security.IsImmutableReleasesEnabled() || !c.applyImmutableReleases(ctx, input, audit, listeners) {
+		return secret, dependabot, 0
+	}
+	return secret, dependabot, 1
 }
 
 func (c ApplySecuritySettingsCommand) applySecretScanning(
@@ -198,6 +206,26 @@ func (c ApplySecuritySettingsCommand) applyDependabotUpdates(
 	}
 	if err := c.securityRepo.EnableAutomatedSecurityFixes(ctx, input.Owner, audit.Repository.Name); err != nil {
 		listeners.OnError(audit.Repository.Name, fmt.Errorf("enabling automated security fixes: %w", err))
+		return false
+	}
+	change.Applied = true
+	emitSecurityChange(listeners.OnChange, change)
+	return true
+}
+
+func (c ApplySecuritySettingsCommand) applyImmutableReleases(
+	ctx context.Context,
+	input ApplySecuritySettingsInput,
+	audit entities.AuditResult,
+	listeners ApplySecuritySettingsListeners,
+) bool {
+	change := ApplySecuritySettingsChange{RepositoryName: audit.Repository.Name, Action: "immutable_releases"}
+	if input.DryRun {
+		emitSecurityChange(listeners.OnChange, change)
+		return true
+	}
+	if err := c.securityRepo.EnableImmutableReleases(ctx, input.Owner, audit.Repository.Name); err != nil {
+		listeners.OnError(audit.Repository.Name, fmt.Errorf("enabling immutable releases: %w", err))
 		return false
 	}
 	change.Applied = true

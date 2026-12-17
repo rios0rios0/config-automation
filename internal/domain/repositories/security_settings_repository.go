@@ -7,17 +7,18 @@ import (
 )
 
 // SecuritySettingsRepository is the port for Dependabot, secret
-// scanning, and GitHub Actions switch operations. These endpoints return
-// different tri-states for "disabled", "unavailable", and "unknown", so
-// the interface returns entities.SecuritySettings rather than raw
-// booleans.
+// scanning, GitHub Actions switch, and immutable releases operations.
+// These endpoints return different tri-states for "disabled",
+// "unavailable", and "unknown", so the interface returns
+// entities.SecuritySettings rather than raw booleans.
 type SecuritySettingsRepository interface {
 	// FindByRepositoryName fetches the current security state for the
 	// given repo: secret scanning + push protection (from the repo detail
 	// payload, so callers may pass the existing detail in via
 	// entities.Repository instead of re-fetching), the tri-state
-	// Dependabot alerts and automated security fixes flags, and the
-	// tri-state repository-level GitHub Actions switch.
+	// Dependabot alerts and automated security fixes flags, the
+	// tri-state repository-level GitHub Actions switch, and the tri-state
+	// immutable releases setting.
 	FindByRepositoryName(ctx context.Context, repo entities.Repository) (entities.SecuritySettings, error)
 
 	// EnableVulnerabilityAlerts turns on Dependabot alerts
@@ -38,4 +39,11 @@ type SecuritySettingsRepository interface {
 	// Callers gate on entities.Repository.Fork; the policy never disables
 	// Actions on a repo of our own.
 	DisableActions(ctx context.Context, owner, name string) error
+
+	// EnableImmutableReleases turns immutable releases on
+	// (PUT /repos/{owner}/{repo}/immutable-releases, which needs admin
+	// access). GitHub applies it to releases published afterwards only.
+	// Callers gate on entities.Repository.Fork; the policy never turns it
+	// on for a fork.
+	EnableImmutableReleases(ctx context.Context, owner, name string) error
 }

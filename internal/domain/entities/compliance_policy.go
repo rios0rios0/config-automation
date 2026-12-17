@@ -84,6 +84,23 @@ func DesiredForkActionsAllowlist() map[string]struct{} {
 	}
 }
 
+// DesiredImmutableReleases is the policy for GitHub's immutable releases
+// setting on every repository of our own, public or private: on. Once a
+// release is published, its assets can no longer be replaced or deleted
+// and its tag can no longer be moved or deleted, so a release stays what
+// was verified when it shipped, and a stolen token cannot swap a binary
+// under a version people already pinned. GitHub applies the setting only
+// to releases published after it is turned on, which is why the policy
+// covers every repository, with or without releases: phase 3 turns it on
+// for a new repository before its first release. A release flow that
+// uploads assets after publishing fails under it, so the shared pipelines
+// publish last: `go-binary.yaml` of rios0rios0/pipelines creates the
+// release as a draft, attaches and attests every asset, then publishes.
+// Forks are exempt: they publish no release of ours, and the release flow
+// a fork carries is its upstream's, which may publish before it uploads.
+// AuditResult.ComputeIssues() applies it and phase 3 turns it on.
+const DesiredImmutableReleases = true
+
 // DesiredAllowedMergeMethods is the policy for the ruleset's
 // pull_request rule: `main` accepts merge commits and nothing else.
 // This is where "no fast-forward merges" is actually enforced —
