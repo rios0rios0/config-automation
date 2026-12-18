@@ -203,7 +203,7 @@ func TestGateSummaryLines(t *testing.T) {
 		assert.Equal(t, []string{
 			"CI gate: 2 required, 1 drifted, 1 without a gate check yet, 1 unreadable",
 			"  - rios0rios0/unreadable: could not read its checks: 403 Forbidden",
-			"  - rios0rios0/addons: build / gate on 3 of 5 recent merges, so not required",
+			"  - rios0rios0/addons: build / gate on 3 of the 5 recent merges that ran a gate, so not required",
 		}, lines)
 	})
 }

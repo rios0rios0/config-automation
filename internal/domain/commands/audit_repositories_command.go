@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 
 	"github.com/rios0rios0/config-automation/internal/domain/entities"
 	"github.com/rios0rios0/config-automation/internal/domain/repositories"
@@ -172,29 +173,54 @@ func (c AuditRepositoriesCommand) findCodeowners(ctx context.Context, owner stri
 	audit.Codeowners = &codeowners
 }
 
-// findGateChecks reads the CI gate checks the ruleset must require — the
-// ones every recently merged pull request carried — only where the rule
-// covers the repository (AuditResult.CoversCIGate). A
-// failed read is recorded in GateChecksError, never as an AuditError:
-// that would make phases 2-4 skip the repository over a read that only
-// refines one rule, and phase 4 then carries the ruleset's current
-// checks forward instead.
+// findGateChecks reads the CI gate checks the ruleset must require, only
+// where the rule covers the repository (AuditResult.CoversCIGate). It
+// looks through the last DesiredGateScanSize merges into the protected
+// branch, latest first, keeps those whose head commit carries at least one
+// gate check from GitHub Actions — a merge without any predates the
+// shared pipelines' gate or ran no CI, and says nothing about which gate
+// to require — and intersects the gates of the first
+// DesiredGateSampleSize of them (SplitGateChecks). It stops reading once
+// it has them. A failed read is recorded in GateChecksError, never as an
+// AuditError: that would make phases 2-4 skip the repository over a read
+// that only refines one rule, and phase 4 then carries the ruleset's
+// current checks forward instead.
 func (c AuditRepositoriesCommand) findGateChecks(ctx context.Context, owner string, audit *entities.AuditResult) {
 	if !audit.CoversCIGate() {
 		return
 	}
-	pullRequests, err := c.checkRunsRepo.FindAllByRecentMergedPullRequests(
-		ctx,
-		owner,
-		audit.Repository.Name,
-		audit.Repository.ProtectedBranch(),
-		entities.GitHubActionsAppID,
-		entities.DesiredGateSampleSize,
-	)
+	name := audit.Repository.Name
+	merged, err := c.checkRunsRepo.FindAllMergedPullRequests(
+		ctx, owner, name, audit.Repository.ProtectedBranch(), entities.DesiredGateScanSize)
 	if err != nil {
 		audit.GateChecksError = err.Error()
 		return
 	}
-	audit.GateChecks, audit.PartialGateChecks = entities.SplitGateChecks(pullRequests)
-	audit.GatePullRequests = len(pullRequests)
+	gated := make([]entities.MergedPullRequestChecks, 0, entities.DesiredGateSampleSize)
+	read := 0
+	for _, pullRequest := range merged {
+		if len(gated) == entities.DesiredGateSampleSize {
+			break
+		}
+		read++
+		names, findErr := c.checkRunsRepo.FindAllByCommit(
+			ctx,
+			owner,
+			name,
+			pullRequest.HeadSHA,
+			entities.GitHubActionsAppID,
+		)
+		if findErr != nil {
+			audit.GateChecksError = fmt.Sprintf("reading the check runs of pull request #%d: %s",
+				pullRequest.Number, findErr.Error())
+			return
+		}
+		if !slices.ContainsFunc(names, entities.IsGateCheck) {
+			continue
+		}
+		gated = append(gated, entities.MergedPullRequestChecks{Number: pullRequest.Number, CheckRuns: names})
+	}
+	audit.GateChecks, audit.PartialGateChecks = entities.SplitGateChecks(gated)
+	audit.GatePullRequests = len(gated)
+	audit.MergedPullRequests = read
 }

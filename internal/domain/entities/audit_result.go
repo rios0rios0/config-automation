@@ -16,21 +16,26 @@ type AuditResult struct {
 	BranchProtection BranchProtection
 	Ruleset          *Ruleset
 	// GateChecks are the CI gate checks (IsGateCheck) that GitHub Actions
-	// reported on the head commit of every one of the pull requests most
-	// recently merged into the protected branch (DesiredGateSampleSize):
-	// exactly what the ruleset must require. Nil when they were not read,
-	// because the rule does not cover the repository (CoversCIGate), or
-	// could not be (GateChecksError says why); empty when no gate was on
-	// all of them, as none was before the shared pipelines ran a gate, or
-	// when nothing was merged (GatePullRequests is then 0).
+	// reported on the head commit of every one of the most recent merges
+	// into the protected branch that carried a gate check at all
+	// (DesiredGateScanSize, DesiredGateSampleSize): exactly what the
+	// ruleset must require. Nil when they were not read, because the rule
+	// does not cover the repository (CoversCIGate), or could not be
+	// (GateChecksError says why); empty when no gate was on all of them, or
+	// no recent merge carried one, as none did before the shared pipelines
+	// ran a gate.
 	GateChecks []string
 	// PartialGateChecks are the gate checks only some of those pull
 	// requests carried, which the ruleset must not require: the audit
 	// summary names them.
 	PartialGateChecks []PartialGateCheck
-	// GatePullRequests is how many merged pull requests GateChecks was
-	// read from.
+	// GatePullRequests is how many merges that carried a gate GateChecks
+	// is the intersection of.
 	GatePullRequests int
+	// MergedPullRequests is how many recent merges the audit looked
+	// through for them; 0 when nothing was ever merged, which says nothing
+	// about the gate.
+	MergedPullRequests int
 	// GateChecksError is why GateChecks could not be read. Not an
 	// AuditError: that would make phases 2-4 skip the repository over a
 	// read that only refines one rule.
@@ -143,16 +148,19 @@ func (a AuditResult) GateState() GateState {
 	}
 }
 
-// gateChecksKnown reports whether the audit read the gate checks of at
+// gateChecksKnown reports whether the audit read the check runs of at
 // least one merged pull request. Only then does the rule hold the ruleset
-// to them; a failed read, a repository the rule does not cover, and one
-// that never merged a pull request say nothing.
+// to the gates it found, none included: recent merges none of which
+// carried a gate mean the repository's CI reports none to require. A
+// failed read, a repository the rule does not cover, and one that never
+// merged a pull request say nothing.
 func (a AuditResult) gateChecksKnown() bool {
-	return a.GateChecks != nil && a.GatePullRequests > 0
+	return a.GateChecks != nil && a.MergedPullRequests > 0
 }
 
 // requiresGateChecks reports whether the ruleset requires exactly the
-// gate checks every recently merged pull request carried, none included.
+// gate checks every recent merge that carried a gate carried, none
+// included.
 // With nothing known (gateChecksKnown) there is nothing to hold the
 // ruleset to, so it passes and DesiredRequiredStatusChecks carries its
 // current list forward. A missing ruleset passes only when there is no

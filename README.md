@@ -606,25 +606,27 @@ The CLI follows the 5-phase compliance model:
   **The ruleset requires the CI gate**: the `gate` job the shared CI workflows of
   [`pipelines`](https://github.com/rios0rios0/pipelines) run after every other CI job, which fails when any of
   them failed or was cancelled. Its check carries the names of the jobs that called the workflow
-  (`default / gate`), so the audit reads them from each public repository of our own: the check runs GitHub
-  Actions reported on the head commits of the last five pull requests merged into the default branch, keeping
-  those whose last ` / ` segment is `gate`. The ruleset's `required_status_checks` rule must list exactly the
-  gates **every one** of those merges carried, each pinned to GitHub Actions (`integration_id` 15368, so a
-  commit status of the same name never counts) and without requiring an up-to-date branch; a difference is
-  reported as `ruleset_required_checks=<current>(want <found>)` and phase 4 rewrites the ruleset. A job that
-  calls the shared workflow can carry a job-level `if:` that skips it, gate included, on some pull requests,
-  and requiring that gate would hold each of them forever, so a gate only some merges carried is never
-  required: the summary names it (`build / gate on 3 of 5 recent merges, so not required`), and a required
-  one that a recent merge lacked — a renamed caller job, a pull request merged without CI — is dropped. One
-  admin-bypass merge of a pull request without CI therefore drops the gate until five gated merges bring it
-  back, and the audit shows it. The intersection is a sample, not a proof: a conditional gate present on five
-  consecutive merges is still required, and the next pull request that skips it waits until a bypass merge
-  drops it. When the checks cannot be read, or the repository never merged a pull request, nothing is
-  reported, and a rewrite for another drift keeps whatever the ruleset already requires. The summary counts
-  each state (`CI gate: N required, N drifted, N without a gate check yet, N unreadable`). Forks and private
-  repositories are not checked. The admin bypass covers this rule too, so the owner can still merge without
-  the gate; every other account, the bot included, waits for it, and so does a pull request the auto-merge
-  marker marked.
+  (`default / go / gate`), so the audit reads them from each public repository of our own: it looks through
+  the last 20 pull requests merged into the default branch, keeps those whose head commit carries at least one
+  gate check from GitHub Actions (a context that is `gate` or ends with ` / gate`, the same test the auto-merge
+  marker applies), and takes the five most recent of them. A merge without any gate predates the shared
+  pipelines' gate (pipelines#873, 2026-12-17) or ran no CI, and is passed over, so one merged pull request that
+  ran the gate is enough to start the requirement. The ruleset's `required_status_checks` rule must then list
+  exactly the gates **every one** of those merges carried, none when there is no such merge, each pinned to
+  GitHub Actions (`integration_id` 15368, so a commit status of the same name never counts) and without
+  requiring an up-to-date branch; a difference is reported as `ruleset_required_checks=<current>(want <found>)`
+  and phase 4 rewrites the ruleset. A job that calls the shared workflow can carry a job-level `if:` that skips
+  it, gate included, on some pull requests, and requiring that gate would hold each of them forever, so a gate
+  only some of those merges carried is never required: the summary names it (`build / gate on 3 of the 5
+  recent merges that ran a gate, so not required`), and a required one they lack, such as the old name of a
+  renamed caller job, is dropped. One case slips through: where a repository's only gate sits behind such an
+  `if:`, a merge that skipped it carries no gate at all and is passed over, so the gate can still become
+  required, and a pull request that skips it waits for the admin bypass. When the checks cannot be read, or
+  the repository never merged a pull request, nothing is reported, and a rewrite for another drift keeps
+  whatever the ruleset already requires. The summary counts each state (`CI gate: N required, N drifted, N
+  without a gate check yet, N unreadable`). Forks and private repositories are not checked. The admin bypass
+  covers this rule too, so the owner can still merge without the gate; every other account, the bot included,
+  waits for it, and the auto-merge marker marks a repository's pull requests only once it is required.
 - **Phase 5** (`--phase 5`) — re-audits and diffs against the phase-1 snapshot.
 - **`--dry-run`** — runs phases 1-4 with no side effects; prints "would apply" for every mutation.
 

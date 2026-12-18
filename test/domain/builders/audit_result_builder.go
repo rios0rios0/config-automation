@@ -122,14 +122,17 @@ func (b *AuditResultBuilder) WithRuleset(rs *entities.Ruleset) *AuditResultBuild
 	return b
 }
 
-// WithGateChecks records the CI gate checks every recent merge carried,
-// read from DesiredGateSampleSize merged pull requests unless
-// WithPartialGateChecks says otherwise; with no arguments, no gate on all
-// of them.
+// WithGateChecks records the CI gate checks every recent merge that
+// carried a gate carried, read from DesiredGateSampleSize of them unless
+// WithPartialGateChecks says otherwise. With no arguments, recent merges
+// were read and no gate was on all of them, or on any.
 func (b *AuditResultBuilder) WithGateChecks(contexts ...string) *AuditResultBuilder {
 	b.audit.GateChecks = append([]string{}, contexts...)
-	if b.audit.GatePullRequests == 0 {
+	if b.audit.GatePullRequests == 0 && len(contexts) > 0 {
 		b.audit.GatePullRequests = entities.DesiredGateSampleSize
+	}
+	if b.audit.MergedPullRequests == 0 {
+		b.audit.MergedPullRequests = entities.DesiredGateSampleSize
 	}
 	return b
 }
@@ -140,6 +143,7 @@ func (b *AuditResultBuilder) WithNoMergedPullRequests() *AuditResultBuilder {
 	b.audit.GateChecks = []string{}
 	b.audit.PartialGateChecks = []entities.PartialGateCheck{}
 	b.audit.GatePullRequests = 0
+	b.audit.MergedPullRequests = 0
 	return b
 }
 
@@ -150,6 +154,7 @@ func (b *AuditResultBuilder) WithPartialGateChecks(
 	partial ...entities.PartialGateCheck,
 ) *AuditResultBuilder {
 	b.audit.GatePullRequests = pullRequests
+	b.audit.MergedPullRequests = max(b.audit.MergedPullRequests, pullRequests)
 	b.audit.PartialGateChecks = append([]entities.PartialGateCheck{}, partial...)
 	return b
 }

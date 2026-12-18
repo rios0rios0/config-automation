@@ -714,9 +714,10 @@ func codeownersSummaryLine(audits []entities.AuditResult) string {
 
 // printGateSummary is the CI gate rule's informational note. The rule
 // reports an issue only for a repository whose ruleset does not require
-// exactly the gates every recent merge carried (`drifted`); a repository
-// without such a gate, a gate only some recent merges carried, and checks
-// that could not be read are no issue, so this is where those show.
+// exactly the gates every recent merge that ran one carried (`drifted`);
+// a repository none of whose recent merges ran a gate, a gate only some
+// of them ran, and checks that could not be read are no issue, so this is
+// where those show.
 func printGateSummary(audits []entities.AuditResult) {
 	for _, line := range gateSummaryLines(audits) {
 		fmt.Fprintln(os.Stdout, line)
@@ -747,7 +748,7 @@ func gateSummaryLines(audits []entities.AuditResult) []string {
 	for _, a := range audits {
 		for _, partial := range a.PartialGateChecks {
 			lines = append(lines, fmt.Sprintf(
-				"  - %s: %s on %d of %d recent merges, so not required",
+				"  - %s: %s on %d of the %d recent merges that ran a gate, so not required",
 				a.Repository.QualifiedName(), partial.Context, partial.PullRequests, a.GatePullRequests,
 			))
 		}

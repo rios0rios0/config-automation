@@ -20,6 +20,13 @@ func GateChecks(names []string) []string {
 	return slices.Compact(gates)
 }
 
+// MergedPullRequestHead is a pull request merged into the default branch
+// and its head commit, the one whose checks let it merge.
+type MergedPullRequestHead struct {
+	Number  int
+	HeadSHA string
+}
+
 // MergedPullRequestChecks is the check runs one merged pull request's
 // head commit carries: the commit whose checks let it merge.
 type MergedPullRequestChecks struct {
@@ -35,14 +42,14 @@ type PartialGateCheck struct {
 }
 
 // SplitGateChecks reads the gate checks (IsGateCheck) of each sampled
-// pull request and returns those every one of them carried, which the
-// ruleset can require, and those only some carried, which it must not:
-// a job that calls the shared workflow can carry a job-level `if:` that
-// skips it, gate included, on some pull requests, and requiring that gate
-// would hold each of those forever. A merged pull request on which CI
-// never ran carries no gate, so it empties the first list, by design.
-// Both sorted by context; never nil, so a read that found nothing is
-// empty rather than absent. No pull request at all yields two empty lists.
+// pull request — each carried at least one (DesiredGateScanSize) — and
+// returns those every one of them carried, which the ruleset can require,
+// and those only some carried, which it must not: a job that calls the
+// shared workflow can carry a job-level `if:` that skips it, gate
+// included, on some pull requests, and requiring that gate would hold
+// each of those forever. Both sorted by context; never nil, so a read
+// that found nothing is empty rather than absent. No pull request at all
+// yields two empty lists.
 func SplitGateChecks(pullRequests []MergedPullRequestChecks) ([]string, []PartialGateCheck) {
 	counts := map[string]int{}
 	for _, pullRequest := range pullRequests {

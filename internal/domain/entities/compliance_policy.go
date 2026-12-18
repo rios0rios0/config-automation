@@ -151,10 +151,19 @@ const (
 	RepositoryAdminActorID   = 5
 )
 
-// DesiredGateSampleSize is how many of the pull requests most recently
-// merged into the default branch the audit reads the CI gate from; the
-// ruleset requires only the gate checks every one of them carried
-// (SplitGateChecks), fewer pull requests when fewer were merged.
+// DesiredGateScanSize is how many of the pull requests most recently
+// merged into the default branch the audit looks through for the CI gate.
+// Only those that carried at least one gate check count: every pull
+// request merged before the shared pipelines ran a gate (pipelines#873,
+// 2026-12-17) carries none, and counting them would keep the requirement
+// empty for weeks, so one merged pull request that ran the gate is enough
+// to start it.
+const DesiredGateScanSize = 20
+
+// DesiredGateSampleSize is how many of those merges, the most recent that
+// carried a gate check, the ruleset's requirement is the intersection of
+// (SplitGateChecks): a gate is required only when every one of them
+// carried it. Fewer when fewer carried a gate.
 const DesiredGateSampleSize = 5
 
 // GitHubActionsAppID is the GitHub App ID of GitHub Actions. The audit

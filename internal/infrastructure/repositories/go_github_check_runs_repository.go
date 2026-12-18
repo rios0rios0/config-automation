@@ -55,18 +55,14 @@ type mergedPullRequest struct {
 	headSHA  string
 }
 
-// FindAllByRecentMergedPullRequests lists the closed pull requests into
-// branch, newest update first (`GET /repos/{owner}/{repo}/pulls`), keeps
-// the merged ones ordered by merge time, and returns, for the first
-// `limit` of them, the check runs appID reported on the head commit
-// (`GET /repos/{owner}/{repo}/commits/{sha}/check-runs`, latest run per
-// check).
-func (r GoGithubCheckRunsRepository) FindAllByRecentMergedPullRequests(
+// FindAllMergedPullRequests lists the closed pull requests into branch,
+// newest update first (`GET /repos/{owner}/{repo}/pulls`), and returns the
+// first `limit` merged ones in merge order, latest first.
+func (r GoGithubCheckRunsRepository) FindAllMergedPullRequests(
 	ctx context.Context,
 	owner, name, branch string,
-	appID int64,
 	limit int,
-) ([]entities.MergedPullRequestChecks, error) {
+) ([]entities.MergedPullRequestHead, error) {
 	merged, err := r.findRecentlyMergedPullRequests(ctx, owner, name, branch, limit)
 	if err != nil {
 		return nil, err
@@ -74,18 +70,25 @@ func (r GoGithubCheckRunsRepository) FindAllByRecentMergedPullRequests(
 	if len(merged) > limit {
 		merged = merged[:limit]
 	}
-	pullRequests := make([]entities.MergedPullRequestChecks, 0, len(merged))
+	pullRequests := make([]entities.MergedPullRequestHead, 0, len(merged))
 	for _, pullRequest := range merged {
-		names, findErr := r.findCheckRunNames(ctx, owner, name, pullRequest.headSHA, appID)
-		if findErr != nil {
-			return nil, fmt.Errorf("reading the check runs of pull request #%d: %w", pullRequest.number, findErr)
-		}
-		pullRequests = append(pullRequests, entities.MergedPullRequestChecks{
-			Number:    pullRequest.number,
-			CheckRuns: names,
+		pullRequests = append(pullRequests, entities.MergedPullRequestHead{
+			Number:  pullRequest.number,
+			HeadSHA: pullRequest.headSHA,
 		})
 	}
 	return pullRequests, nil
+}
+
+// FindAllByCommit returns the check runs appID reported on the commit
+// (`GET /repos/{owner}/{repo}/commits/{sha}/check-runs`, the latest run of
+// each check), paged to its end.
+func (r GoGithubCheckRunsRepository) FindAllByCommit(
+	ctx context.Context,
+	owner, name, sha string,
+	appID int64,
+) ([]string, error) {
+	return r.findCheckRunNames(ctx, owner, name, sha, appID)
 }
 
 // findRecentlyMergedPullRequests returns the merged pull requests among

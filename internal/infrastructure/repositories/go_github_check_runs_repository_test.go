@@ -123,17 +123,31 @@ func checkRuns(names ...string) string {
 	return fmt.Sprintf(`{"total_count":%d,"check_runs":[%s]}`, len(names), strings.Join(runs, ","))
 }
 
-// findRecentMerges calls the adapter the way the audit does.
-func findRecentMerges(server *checkRunsServer, limit int) ([]entities.MergedPullRequestChecks, error) {
+// listMerges lists the merged pull requests the way the audit does.
+func listMerges(server *checkRunsServer, limit int) ([]entities.MergedPullRequestHead, error) {
 	repository := infra.NewGoGithubCheckRunsRepository(server.client())
-	return repository.FindAllByRecentMergedPullRequests(
-		context.Background(), "rios0rios0", "example", "main", entities.GitHubActionsAppID, limit)
+	return repository.FindAllMergedPullRequests(context.Background(), "rios0rios0", "example", "main", limit)
 }
 
-func TestGoGithubCheckRunsRepositoryFindAllByRecentMergedPullRequests(t *testing.T) {
+// headCommit is the merged pull request head the FindAllByCommit tests read.
+const headCommit = "sha8"
+
+// readCommit reads the head commit's check runs the way the audit does.
+func readCommit(server *checkRunsServer) ([]string, error) {
+	repository := infra.NewGoGithubCheckRunsRepository(server.client())
+	return repository.FindAllByCommit(
+		context.Background(),
+		"rios0rios0",
+		"example",
+		headCommit,
+		entities.GitHubActionsAppID,
+	)
+}
+
+func TestGoGithubCheckRunsRepositoryFindAllMergedPullRequests(t *testing.T) {
 	t.Parallel()
 
-	t.Run("should read every recent merge, latest merge first, not latest update first", func(t *testing.T) {
+	t.Run("should list merges latest merge first, not latest update first", func(t *testing.T) {
 		t.Parallel()
 		// given — #10 was closed unmerged, #9 merged long ago but was
 		// commented on since, #8 is the latest merge.
@@ -144,64 +158,29 @@ func TestGoGithubCheckRunsRepositoryFindAllByRecentMergedPullRequests(t *testing
 				{"number":9,"merged_at":"2026-12-01T10:00:00Z","head":{"sha":"sha9"}},
 				{"number":8,"merged_at":"2026-12-16T10:00:00Z","head":{"sha":"sha8"}}
 			]`},
-			checkRunPages: map[string][]string{
-				"sha8": {checkRuns("default / go / tests > test:all", "default / gate")},
-				"sha9": {checkRuns("default / go / tests > test:all")},
-			},
 		}
 
 		// when
-		pullRequests, err := findRecentMerges(server, entities.DesiredGateSampleSize)
+		merged, err := listMerges(server, entities.DesiredGateScanSize)
 
 		// then
 		require.NoError(t, err)
-		assert.Equal(t, []entities.MergedPullRequestChecks{
-			{Number: 8, CheckRuns: []string{"default / go / tests > test:all", "default / gate"}},
-			{Number: 9, CheckRuns: []string{"default / go / tests > test:all"}},
-		}, pullRequests)
+		assert.Equal(
+			t,
+			[]entities.MergedPullRequestHead{{Number: 8, HeadSHA: "sha8"}, {Number: 9, HeadSHA: "sha9"}},
+			merged,
+		)
 		pulls := server.requestsTo(pullsPath)
 		require.Len(t, pulls, 1)
 		assert.Equal(t, "closed", pulls[0].Get("state"))
 		assert.Equal(t, "main", pulls[0].Get("base"))
 		assert.Equal(t, "updated", pulls[0].Get("sort"))
 		assert.Equal(t, "desc", pulls[0].Get("direction"))
-		runs := server.requestsTo(fmt.Sprintf(checkRunsPath, "sha8"))
-		require.Len(t, runs, 1)
-		assert.Equal(t, "15368", runs[0].Get("app_id"))
-		assert.Equal(t, "latest", runs[0].Get("filter"))
-		assert.Empty(t, server.requestsTo(fmt.Sprintf(checkRunsPath, "sha10")), "an unmerged pull request is not read")
 	})
 
-	t.Run("should keep a merged pull request on which the app reported nothing", func(t *testing.T) {
+	t.Run("should list no more merges than the limit", func(t *testing.T) {
 		t.Parallel()
-		// given — #8 merged without CI running on it: it carries no gate,
-		// which is what keeps a gate it could not report from being required.
-		server := &checkRunsServer{
-			t: t,
-			pullPages: []string{`[
-				{"number":8,"merged_at":"2026-12-16T10:00:00Z","head":{"sha":"sha8"}},
-				{"number":7,"merged_at":"2026-12-15T10:00:00Z","head":{"sha":"sha7"}}
-			]`},
-			checkRunPages: map[string][]string{
-				"sha8": {checkRuns()},
-				"sha7": {checkRuns("default / gate")},
-			},
-		}
-
-		// when
-		pullRequests, err := findRecentMerges(server, entities.DesiredGateSampleSize)
-
-		// then
-		require.NoError(t, err)
-		assert.Equal(t, []entities.MergedPullRequestChecks{
-			{Number: 8, CheckRuns: []string{}},
-			{Number: 7, CheckRuns: []string{"default / gate"}},
-		}, pullRequests)
-	})
-
-	t.Run("should read no more merges than the limit", func(t *testing.T) {
-		t.Parallel()
-		// given — three merged pull requests and a limit of two.
+		// given
 		server := &checkRunsServer{
 			t: t,
 			pullPages: []string{`[
@@ -209,45 +188,42 @@ func TestGoGithubCheckRunsRepositoryFindAllByRecentMergedPullRequests(t *testing
 				{"number":2,"merged_at":"2026-12-02T10:00:00Z","head":{"sha":"sha2"}},
 				{"number":1,"merged_at":"2026-12-01T10:00:00Z","head":{"sha":"sha1"}}
 			]`},
-			checkRunPages: map[string][]string{
-				"sha3": {checkRuns("default / gate")},
-				"sha2": {checkRuns("default / gate")},
-				"sha1": {checkRuns("default / gate")},
-			},
 		}
 
 		// when
-		pullRequests, err := findRecentMerges(server, 2)
+		merged, err := listMerges(server, 2)
 
 		// then
 		require.NoError(t, err)
-		require.Len(t, pullRequests, 2)
-		assert.Equal(t, 3, pullRequests[0].Number)
-		assert.Equal(t, 2, pullRequests[1].Number)
-		assert.Empty(t, server.requestsTo(fmt.Sprintf(checkRunsPath, "sha1")))
+		assert.Equal(
+			t,
+			[]entities.MergedPullRequestHead{{Number: 3, HeadSHA: "sha3"}, {Number: 2, HeadSHA: "sha2"}},
+			merged,
+		)
 	})
 
-	t.Run("should page through the check runs of one commit", func(t *testing.T) {
+	t.Run("should page on while the merges it read are fewer than it collects", func(t *testing.T) {
 		t.Parallel()
-		// given
+		// given — one merge on the first page, two on the second, the last.
 		server := &checkRunsServer{
-			t:         t,
-			pullPages: []string{`[{"number":8,"merged_at":"2026-12-16T10:00:00Z","head":{"sha":"sha8"}}]`},
-			checkRunPages: map[string][]string{
-				"sha8": {checkRuns("default / go / tests > test:all"), checkRuns("default / gate")},
+			t: t,
+			pullPages: []string{
+				`[{"number":5,"merged_at":null,"head":{"sha":"sha5"}},
+				  {"number":4,"merged_at":"2026-12-04T10:00:00Z","head":{"sha":"sha4"}}]`,
+				`[{"number":3,"merged_at":"2026-12-03T10:00:00Z","head":{"sha":"sha3"}},
+				  {"number":2,"merged_at":"2026-12-02T10:00:00Z","head":{"sha":"sha2"}}]`,
 			},
 		}
 
 		// when
-		pullRequests, err := findRecentMerges(server, entities.DesiredGateSampleSize)
+		merged, err := listMerges(server, entities.DesiredGateScanSize)
 
 		// then
 		require.NoError(t, err)
-		require.Len(t, pullRequests, 1)
-		assert.Equal(t, []string{"default / go / tests > test:all", "default / gate"}, pullRequests[0].CheckRuns)
-		runs := server.requestsTo(fmt.Sprintf(checkRunsPath, "sha8"))
-		require.Len(t, runs, 2)
-		assert.Equal(t, "2", runs[1].Get("page"), "the second request must ask for the page the link named")
+		assert.Len(t, merged, 3)
+		pulls := server.requestsTo(pullsPath)
+		require.Len(t, pulls, 2)
+		assert.Equal(t, "2", pulls[1].Get("page"), "the second request must ask for the page the link named")
 	})
 
 	t.Run("should return an empty list when no pull request was ever merged", func(t *testing.T) {
@@ -259,12 +235,12 @@ func TestGoGithubCheckRunsRepositoryFindAllByRecentMergedPullRequests(t *testing
 		}
 
 		// when
-		pullRequests, err := findRecentMerges(server, entities.DesiredGateSampleSize)
+		merged, err := listMerges(server, entities.DesiredGateScanSize)
 
 		// then
 		require.NoError(t, err)
-		assert.NotNil(t, pullRequests)
-		assert.Empty(t, pullRequests)
+		assert.NotNil(t, merged)
+		assert.Empty(t, merged)
 	})
 
 	t.Run("should report an unknown answer when the pages it reads hold no merged pull request", func(t *testing.T) {
@@ -275,11 +251,11 @@ func TestGoGithubCheckRunsRepositoryFindAllByRecentMergedPullRequests(t *testing
 		server := &checkRunsServer{t: t, pullPages: []string{unmerged, unmerged, unmerged, unmerged}}
 
 		// when
-		pullRequests, err := findRecentMerges(server, entities.DesiredGateSampleSize)
+		merged, err := listMerges(server, entities.DesiredGateScanSize)
 
 		// then
 		require.Error(t, err)
-		assert.Nil(t, pullRequests)
+		assert.Nil(t, merged)
 		assert.Len(t, server.requestsTo(pullsPath), 3)
 	})
 
@@ -289,28 +265,84 @@ func TestGoGithubCheckRunsRepositoryFindAllByRecentMergedPullRequests(t *testing
 		server := &checkRunsServer{t: t, status: http.StatusInternalServerError}
 
 		// when
-		pullRequests, err := findRecentMerges(server, entities.DesiredGateSampleSize)
+		merged, err := listMerges(server, entities.DesiredGateScanSize)
 
 		// then
 		require.Error(t, err)
-		assert.Nil(t, pullRequests)
+		assert.Nil(t, merged)
 	})
+}
 
-	t.Run("should return the error when a merge's check runs cannot be read", func(t *testing.T) {
+func TestGoGithubCheckRunsRepositoryFindAllByCommit(t *testing.T) {
+	t.Parallel()
+
+	t.Run("should read the latest run of each check GitHub Actions reported on the commit", func(t *testing.T) {
 		t.Parallel()
-		// given — a partial sample would make the intersection a guess.
+		// given
 		server := &checkRunsServer{
-			t:              t,
-			pullPages:      []string{`[{"number":8,"merged_at":"2026-12-16T10:00:00Z","head":{"sha":"sha8"}}]`},
-			checkRunStatus: http.StatusBadGateway,
+			t: t,
+			checkRunPages: map[string][]string{
+				"sha8": {checkRuns("default / go / tests > test:all", "default / go / gate")},
+			},
 		}
 
 		// when
-		pullRequests, err := findRecentMerges(server, entities.DesiredGateSampleSize)
+		names, err := readCommit(server)
+
+		// then
+		require.NoError(t, err)
+		assert.Equal(t, []string{"default / go / tests > test:all", "default / go / gate"}, names)
+		runs := server.requestsTo(fmt.Sprintf(checkRunsPath, "sha8"))
+		require.Len(t, runs, 1)
+		assert.Equal(t, "15368", runs[0].Get("app_id"))
+		assert.Equal(t, "latest", runs[0].Get("filter"))
+	})
+
+	t.Run("should page through the check runs of one commit", func(t *testing.T) {
+		t.Parallel()
+		// given
+		server := &checkRunsServer{
+			t: t,
+			checkRunPages: map[string][]string{
+				"sha8": {checkRuns("default / go / tests > test:all"), checkRuns("default / gate")},
+			},
+		}
+
+		// when
+		names, err := readCommit(server)
+
+		// then
+		require.NoError(t, err)
+		assert.Equal(t, []string{"default / go / tests > test:all", "default / gate"}, names)
+		runs := server.requestsTo(fmt.Sprintf(checkRunsPath, "sha8"))
+		require.Len(t, runs, 2)
+		assert.Equal(t, "2", runs[1].Get("page"), "the second request must ask for the page the link named")
+	})
+
+	t.Run("should return an empty list when the app reported nothing", func(t *testing.T) {
+		t.Parallel()
+		// given — a pull request merged without CI running on it.
+		server := &checkRunsServer{t: t, checkRunPages: map[string][]string{"sha8": {checkRuns()}}}
+
+		// when
+		names, err := readCommit(server)
+
+		// then
+		require.NoError(t, err)
+		assert.NotNil(t, names)
+		assert.Empty(t, names)
+	})
+
+	t.Run("should return the error when the check runs cannot be read", func(t *testing.T) {
+		t.Parallel()
+		// given
+		server := &checkRunsServer{t: t, checkRunStatus: http.StatusBadGateway}
+
+		// when
+		names, err := readCommit(server)
 
 		// then
 		require.Error(t, err)
-		assert.Contains(t, err.Error(), "#8")
-		assert.Nil(t, pullRequests)
+		assert.Nil(t, names)
 	})
 }
