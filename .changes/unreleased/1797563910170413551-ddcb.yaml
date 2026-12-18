@@ -1,0 +1,3 @@
+kind: 'Fixed'
+body: 'fixed every GitHub and SonarQube Cloud call waiting forever on a stalled connection: every CLI''s go-github client and the SonarQube Cloud adapter now share one HTTP client with a 60-second overall timeout per request plus dial, TLS-handshake and response-header timeouts, so a stalled call fails and is reported instead of hanging the run until its job times out'
+time: '2026-12-18T03:18:30.17035175Z'

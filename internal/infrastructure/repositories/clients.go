@@ -27,9 +27,14 @@ func NewGithubClient(options ...github.ClientOptionsFunc) (*github.Client, error
 // multi-owner run gets its own client rather than one read from the
 // environment.
 func NewGithubClientWithToken(token string, options ...github.ClientOptionsFunc) (*github.Client, error) {
+	// Every client starts from NewHTTPClient's, so no GitHub call, GraphQL
+	// included, can wait forever on a stalled connection. go-github wraps
+	// that client's transport with the token, and the caller's options come
+	// after it, so a test can still point the client at a local server with
+	// one of its own.
+	all := []github.ClientOptionsFunc{github.WithHTTPClient(NewHTTPClient())}
 	// go-github refuses an empty token, so the anonymous client is the one
 	// built without the option rather than with an empty one.
-	var all []github.ClientOptionsFunc
 	if token != "" {
 		all = append(all, github.WithAuthToken(token))
 	}
