@@ -1,0 +1,87 @@
+name: 'Default-Branch Audit'
+
+# Reports what reached the default branch of a private repository without the
+# path the policy expects:
+#   * `direct_push`: a commit committed in the window that no pull request merged
+#     into the default branch introduced;
+#   * `merged_by_bot`: a pull request merged into the default branch in the window
+#     by an account that must never merge (`rios0rios0-bot`).
+#
+# GitHub Free gives private repositories no branch protection and no ruleset, so
+# nothing stops `rios0rios0-bot`, a collaborator with write access on all of them,
+# from doing either. This audit is the detection that stands in for that missing
+# protection; it reads and never writes. Public repositories are left out: their
+# ruleset already requires a pull request and an approval.
+#
+# The 26-hour window overlaps the next daily run by two hours, so a commit pushed
+# while one run reads is still inside the next one's. A repository that cannot be
+# read fails the run like a violation does: an unread repository is not a clean one.
+
+on:
+  schedule:
+    # Daily at 05:30 UTC, ahead of the 06:00 compliance audit and the 06:30 Sonar policy.
+    - cron: '30 5 * * *'
+  workflow_dispatch:
+    inputs:
+      window:
+        description: 'How far back to read, as a Go duration (up to 744h)'
+        required: false
+        type: 'string'
+        default: '26h'
+
+concurrency:
+  group: 'default-branch-audit'
+  cancel-in-progress: false
+
+jobs:
+  audit:
+    name: 'Audit ${{ matrix.owner.name }}'
+    runs-on: 'ubuntu-latest'
+    permissions:
+      contents: 'read'
+    strategy:
+      # One owner per leg, each with its own token, as in repo-compliance-audit.yaml:
+      # a fine-grained PAT is bound to one resource owner, and one owner's failure
+      # must not hide another's report.
+      fail-fast: false
+      matrix:
+        owner:
+          - name: 'rios0rios0'
+            secret: 'PERSONAL_ACCESS_TOKEN'
+            audit_secret: 'AUDIT_PERSONAL_TOKEN'
+          - name: 'medhub-life'
+            secret: 'MEDHUB_ACCESS_TOKEN'
+            audit_secret: 'AUDIT_MEDHUB_TOKEN'
+          - name: 'prefy'
+            secret: 'PREFY_ACCESS_TOKEN'
+            audit_secret: 'AUDIT_PREFY_TOKEN'
+    env:
+      # The reads need `Contents: read` (the default branch's history) and
+      # `Pull requests: read` (which pull request introduced each commit, and who
+      # merged what), on top of the `Metadata: read` every token has. The owner's
+      # read-only audit token (`audit_secret`) is preferred; it was issued for the
+      # compliance audit's admin reads (`Administration`, `Metadata`, `Webhooks`,
+      # `Dependabot alerts`, `Secret scanning alerts`), so it needs those two read
+      # permissions added, or every repository is reported as one that could not
+      # be read. While it is unset, the shared automation token stands in: the
+      # bot's classic `repo` PAT for `rios0rios0`, and the organizations'
+      # fine-grained PATs, which hold `Contents` and `Pull requests` already.
+      # No GITHUB_TOKEN fallback: it reaches this repository only, so the run fails
+      # loudly instead of auditing nothing.
+      GH_TOKEN: ${{ secrets[matrix.owner.audit_secret] || secrets[matrix.owner.secret] }}
+      OWNER: ${{ matrix.owner.name }}
+      WINDOW: ${{ inputs.window || '26h' }}
+    steps:
+      - name: 'Checkout'
+        uses: 'actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10' # v6.0.3
+
+      # Derives the toolchain from `go.mod`; see repo-compliance-audit.yaml.
+      - name: 'Set up Go'
+        uses: 'actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16' # v6.5.0
+        with:
+          go-version-file: 'go.mod'
+          cache: true
+
+      - name: 'Audit the default branches'
+        run: |
+          go run ./cmd/audit-default-branches --owner "$OWNER" --window "$WINDOW" --summary-file "$GITHUB_STEP_SUMMARY"

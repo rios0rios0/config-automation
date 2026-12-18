@@ -121,3 +121,10 @@ dry run, because GitHub's GraphQL API refuses anonymous calls:
 GH_TOKEN=<token> go run ./cmd/mark-auto-merge --owner rios0rios0 --authors rios0rios0-bot --dry-run
 gh workflow run auto-merge-marker.yaml -R rios0rios0/config-automation -f dry_run=true
 ```
+
+The default-branch audit only reads, so it can run against the real owners while you work on it. A
+longer window is the quickest way to see it find something:
+
+```bash
+GH_TOKEN=<token> go run ./cmd/audit-default-branches --owner rios0rios0 --window 168h
+```
