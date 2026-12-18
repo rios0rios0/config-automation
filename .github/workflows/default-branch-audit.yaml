@@ -48,27 +48,26 @@ jobs:
         owner:
           - name: 'rios0rios0'
             secret: 'PERSONAL_ACCESS_TOKEN'
-            audit_secret: 'AUDIT_PERSONAL_TOKEN'
           - name: 'medhub-life'
             secret: 'MEDHUB_ACCESS_TOKEN'
-            audit_secret: 'AUDIT_MEDHUB_TOKEN'
           - name: 'prefy'
             secret: 'PREFY_ACCESS_TOKEN'
-            audit_secret: 'AUDIT_PREFY_TOKEN'
     env:
       # The reads need `Contents: read` (the default branch's history) and
       # `Pull requests: read` (which pull request introduced each commit, and who
-      # merged what), on top of the `Metadata: read` every token has. The owner's
-      # read-only audit token (`audit_secret`) is preferred; it was issued for the
-      # compliance audit's admin reads (`Administration`, `Metadata`, `Webhooks`,
-      # `Dependabot alerts`, `Secret scanning alerts`), so it needs those two read
-      # permissions added, or every repository is reported as one that could not
-      # be read. While it is unset, the shared automation token stands in: the
-      # bot's classic `repo` PAT for `rios0rios0`, and the organizations'
-      # fine-grained PATs, which hold `Contents` and `Pull requests` already.
+      # merged what), on top of `Metadata: read`. The owners' read-only audit tokens
+      # (`AUDIT_*`) hold neither: they were issued for the compliance audit's admin
+      # reads, and GitHub lets only a token's owner add a permission, in the web UI.
+      # So this audit reads with the shared automation token, as the other
+      # automation here does: the bot's classic `repo` PAT for `rios0rios0`, and the
+      # organizations' fine-grained PATs, which hold `Contents` and `Pull requests`
+      # already. It only reads, and what it reads is GitHub's own record, so a token
+      # it shares with the account it audits cannot hide that account's pushes or
+      # merges. For `rios0rios0` the bot's token lists the private repositories it
+      # is a collaborator on, exactly the ones it can push to.
       # No GITHUB_TOKEN fallback: it reaches this repository only, so the run fails
       # loudly instead of auditing nothing.
-      GH_TOKEN: ${{ secrets[matrix.owner.audit_secret] || secrets[matrix.owner.secret] }}
+      GH_TOKEN: ${{ secrets[matrix.owner.secret] }}
       OWNER: ${{ matrix.owner.name }}
       WINDOW: ${{ inputs.window || '26h' }}
     steps:

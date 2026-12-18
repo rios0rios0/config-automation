@@ -363,9 +363,10 @@ it reads and never writes, and the job fails on anything it finds.
   further back: `gh workflow run default-branch-audit.yaml -R rios0rios0/config-automation -f window=168h`.
 - **An unread repository is not a clean one.** A repository that cannot be read fails the run like a
   violation does, and a listing failure fails it before anything is read.
-- **The token needs `Contents: read` and `Pull requests: read`.** The workflow prefers the owner's
-  audit token (`AUDIT_*`) over the shared automation token, so an audit token must hold those two
-  reads besides the compliance audit's; without them every repository reports as unreadable.
+- **It reads with the shared automation token.** It needs `Contents: read` and `Pull requests: read`,
+  which the owners' `AUDIT_*` tokens do not hold (and only a token's owner can add, in the web UI),
+  so it uses the token the other automation uses. It only reads GitHub's own record, so that token
+  cannot hide its account's pushes or merges.
 - **No exemption list.** Over a 7-day calibration (2026-12-17), the only finding across the three
   owners was the owner's own history restart of one repository, so no login is exempt.
 
