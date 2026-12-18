@@ -1,0 +1,3 @@
+kind: 'Added'
+body: 'added the daily default-branch audit (`cmd/audit-default-branches`, `.github/workflows/default-branch-audit.yaml`), which reports a commit that reached the default branch of a private repository without a pull request merged into it (`direct_push`) and a pull request merged there by `rios0rios0-bot` (`merged_by_bot`), over a 26-hour window, failing the run on either or on a repository it cannot read, since GitHub Free gives private repositories no branch protection'
+time: '2026-12-18T00:33:50.104317053Z'

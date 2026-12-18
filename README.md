@@ -19,6 +19,7 @@ The CLI takes its owners from the `HARDEN_OWNER` environment variable, a comma-s
 - **Sonar analysis policy** — daily job that applies the fleet's SonarQube Cloud analysis policy to every project of the `rios0rios0` organization: it adds the `sonar.issue.ignore.multicriteria` pairs the fleet needs and triages the findings those rules already raised. Today the policy silences `githubactions:S7637` ("use a full commit SHA") on YAML, because every repository calls the shared CI as `uses: rios0rios0/pipelines/.github/workflows/<name>.yaml@main` and that floating reference is deliberate.
 - **Release reconciliation** — weekly job that diffs every repo's released `CHANGELOG.md` versions against its git tags and re-pushes a missing tag at its bump commit, re-triggering the [`pipelines`](https://github.com/rios0rios0/pipelines) tag-push delivery path to recover a "bumped but never released" gap (a bump whose `main` run failed the quality gate). It pushes only a version above the repository's highest SemVer tag, because a tag push deploys: a lower version is a bump a later release superseded, and is skipped and logged. Delegates detection to the single-sourced pipelines primitive and reuses the same per-owner refresh PATs — no new secret required.
 - **Auto-merge marker** — job every 15 minutes that turns on GitHub's native auto-merge for the open pull requests `rios0rios0-bot` opened in `rios0rios0`'s public repositories whose default branch requires the pipelines gate check (never `rios0rios0`'s own: that is the account that approves), so each one merges by itself once it is approved and its CI passed. It only marks: it never approves, merges, or bypasses a rule. It is **off until the `AUTO_MERGE_MARKER_ENABLED` variable is `true`**; until then every run is a dry run. See [The auto-merge marker](#the-auto-merge-marker).
+- **Default-branch audit** — daily job that reports what reached the default branch of a private repository without a pull request (a direct push) or through a merge by `rios0rios0-bot`. GitHub Free gives private repositories no branch protection, so this detection stands in for it. It reads and never writes. See [The default-branch audit](#the-default-branch-audit).
 
 ## Prerequisites
 
@@ -338,6 +339,38 @@ GH_TOKEN=<token> go run ./cmd/mark-auto-merge --owner rios0rios0 --authors rios0
 It exits non-zero only when it cannot list the pull requests, in which case it marks nothing; a pull
 request GitHub refuses to mark is logged with GitHub's reason and the run goes on.
 
+### The default-branch audit
+
+`.github/workflows/default-branch-audit.yaml` runs `go run ./cmd/audit-default-branches` daily at
+05:30 UTC for each owner (`rios0rios0`, `medhub-life`, `prefy`), over every private, non-fork,
+non-archived repository. GitHub Free gives private repositories no branch protection and no
+ruleset, so nothing stops `rios0rios0-bot`, which has write access on all of them, from pushing to a
+default branch or merging into one. The audit is the detection that stands in for that protection:
+it reads and never writes, and the job fails on anything it finds.
+
+| Rule | Reported when |
+|------|---------------|
+| `direct_push` | a commit committed in the window that no pull request merged into the default branch introduced |
+| `merged_by_bot` | a pull request merged into the default branch in the window by `rios0rios0-bot` (`--forbidden-mergers`) |
+
+- **The window is 26 hours**, so each daily run overlaps the next by two hours. A dispatch can read
+  further back: `gh workflow run default-branch-audit.yaml -R rios0rios0/config-automation -f window=168h`.
+- **An unread repository is not a clean one.** A repository that cannot be read fails the run like a
+  violation does, and a listing failure fails it before anything is read.
+- **The token needs `Contents: read` and `Pull requests: read`.** The workflow prefers the owner's
+  audit token (`AUDIT_*`) over the shared automation token, so an audit token must hold those two
+  reads besides the compliance audit's; without them every repository reports as unreadable.
+- **No exemption list.** Over a 7-day calibration (2026-12-17), the only finding across the three
+  owners was the owner's own history restart of one repository, so no login is exempt.
+
+The report lands in the run's summary. The CLI runs locally as well:
+
+```bash
+GH_TOKEN=<token> go run ./cmd/audit-default-branches --owner medhub-life --window 168h
+```
+
+It exits `1` on any violation or unreadable repository, and `2` on bad arguments or a missing token.
+
 ### The `refresh-docs` CLI
 
 The refresh reads its organizations from a configuration file, `.config-automation.yaml`
@@ -482,6 +515,7 @@ go run ./cmd/harden-repos --sonar-policy --dry-run --repo autobump
 ```
 config-automation/
 ├── cmd/
+│   ├── audit-default-branches/     # the default-branch audit of private repositories: reads, never writes
 │   ├── harden-repos/               # CLI entry point + composition root (container.go)
 │   ├── mark-auto-merge/            # the auto-merge marker: turns auto-merge on, never approves or merges
 │   └── refresh-docs/               # discover, run, layout, scope: the config-and-docs refresh, CI presenters
