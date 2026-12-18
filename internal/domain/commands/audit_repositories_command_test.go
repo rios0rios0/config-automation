@@ -27,7 +27,13 @@ func TestAuditRepositoriesCommand(t *testing.T) {
 			WithSettings("alpha", entities.SecuritySettings{SecretScanning: "enabled", PushProtection: "enabled", DependabotUpdates: true}).
 			WithSettings("beta", entities.SecuritySettings{SecretScanning: "enabled", PushProtection: "enabled", DependabotUpdates: true})
 		protectionRepo := doubles.NewInMemoryBranchProtectionsRepository()
-		command := commands.NewAuditRepositoriesCommand(reposRepo, securityRepo, protectionRepo)
+		command := commands.NewAuditRepositoriesCommand(
+			reposRepo,
+			securityRepo,
+			protectionRepo,
+			doubles.NewInMemoryCheckRunsRepository(),
+			doubles.NewInMemoryCodeownersRepository(),
+		)
 
 		var received []entities.AuditResult
 		var errored error
@@ -65,6 +71,8 @@ func TestAuditRepositoriesCommand(t *testing.T) {
 			reposRepo,
 			securityRepo,
 			doubles.NewInMemoryBranchProtectionsRepository(),
+			doubles.NewInMemoryCheckRunsRepository(),
+			doubles.NewInMemoryCodeownersRepository(),
 		)
 
 		var received []entities.AuditResult
@@ -95,6 +103,8 @@ func TestAuditRepositoriesCommand(t *testing.T) {
 			reposRepo,
 			doubles.NewInMemorySecuritySettingsRepository(),
 			protectionRepo,
+			doubles.NewInMemoryCheckRunsRepository(),
+			doubles.NewInMemoryCodeownersRepository(),
 		)
 
 		// when
@@ -120,6 +130,8 @@ func TestAuditRepositoriesCommand(t *testing.T) {
 			reposRepo,
 			doubles.NewInMemorySecuritySettingsRepository(),
 			doubles.NewInMemoryBranchProtectionsRepository(),
+			doubles.NewInMemoryCheckRunsRepository(),
+			doubles.NewInMemoryCodeownersRepository(),
 		)
 
 		// when
@@ -147,6 +159,8 @@ func TestAuditRepositoriesCommand(t *testing.T) {
 			reposRepo,
 			doubles.NewInMemorySecuritySettingsRepository(),
 			doubles.NewInMemoryBranchProtectionsRepository(),
+			doubles.NewInMemoryCheckRunsRepository(),
+			doubles.NewInMemoryCodeownersRepository(),
 		)
 
 		var received error
@@ -177,6 +191,8 @@ func TestAuditRepositoriesCommand(t *testing.T) {
 			reposRepo,
 			securityRepo,
 			doubles.NewInMemoryBranchProtectionsRepository(),
+			doubles.NewInMemoryCheckRunsRepository(),
+			doubles.NewInMemoryCodeownersRepository(),
 		)
 
 		var received []entities.AuditResult

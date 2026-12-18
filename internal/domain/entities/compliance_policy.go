@@ -115,6 +115,22 @@ func DesiredAllowedMergeMethods() []string {
 	return []string{"merge"}
 }
 
+// DesiredCodeOwnerReview is the policy for the ruleset's pull_request
+// rule: an approval counts only from a code owner of the files the pull
+// request changes. With the `* @rios0rios0` CODEOWNERS file every public
+// repository of our own carries (AuditResult.Codeowners), that is the
+// owner's approval and nobody else's, so a collaborator or a bot can never
+// approve a pull request into merging. Without a CODEOWNERS file the rule
+// requires nothing more than the approval itself, which is why the audit
+// reports a missing or broken file (`codeowners=missing`/`invalid`). The
+// owner's admin bypass exempts the owner's own pull requests, which no one
+// else can approve. Phase 4 writes it into the ruleset; it never writes
+// the CODEOWNERS file, which each repository gets through a pull request.
+// Forks are exempt (AuditResult.RequiresCodeOwnerReview): a fork's
+// CODEOWNERS is its upstream's and names upstream people, whose review
+// would then be the only one that counts.
+const DesiredCodeOwnerReview = true
+
 // DesiredRulesetName is the stable name the compliance ruleset must use.
 // Phase 4 creates or updates a ruleset with this exact name so repeated
 // runs are idempotent.
@@ -134,3 +150,41 @@ const (
 	RepositoryAdminActorType = "RepositoryRole"
 	RepositoryAdminActorID   = 5
 )
+
+// DesiredGateScanSize is how many of the pull requests most recently
+// merged into the default branch the audit looks through for the CI gate.
+// Only those that carried at least one gate check count: every pull
+// request merged before the shared pipelines ran a gate (pipelines#873,
+// 2026-12-17) carries none, and counting them would keep the requirement
+// empty for weeks, so one merged pull request that ran the gate is enough
+// to start it.
+const DesiredGateScanSize = 20
+
+// DesiredGateSampleSize is how many of those merges, the most recent that
+// carried a gate check, the ruleset's requirement is the intersection of
+// (SplitGateChecks): a gate is required only when every one of them
+// carried it. Fewer when fewer carried a gate.
+const DesiredGateSampleSize = 5
+
+// GitHubActionsAppID is the GitHub App ID of GitHub Actions. The audit
+// reads gate checks from this app alone, and the ruleset pins each one to
+// it (`integration_id`), so a commit status of the same name, which anyone
+// with write access can post, never satisfies the rule.
+const GitHubActionsAppID int64 = 15368
+
+// DesiredGateStatusChecks returns the `required_status_checks` entries
+// the policy wants for the given gate checks: each pinned to GitHub
+// Actions. The rule is written without the strict up-to-date policy, for
+// the reason DesiredRepoSettings gives for AllowUpdateBranch: the policy
+// never requires a branch to be up to date before it merges. Returns nil
+// for no checks, which phase 4 writes as no rule at all.
+func DesiredGateStatusChecks(contexts []string) []RequiredStatusCheck {
+	if len(contexts) == 0 {
+		return nil
+	}
+	checks := make([]RequiredStatusCheck, 0, len(contexts))
+	for _, context := range contexts {
+		checks = append(checks, RequiredStatusCheck{Context: context, IntegrationID: GitHubActionsAppID})
+	}
+	return checks
+}

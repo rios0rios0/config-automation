@@ -165,3 +165,70 @@ func qualifiedNames(audits []entities.AuditResult) []string {
 	}
 	return names
 }
+
+func TestGateSummaryLines(t *testing.T) {
+	t.Parallel()
+
+	t.Run("should count every CI gate state and name each partial gate and unreadable repository", func(t *testing.T) {
+		t.Parallel()
+		// given
+		gate := entities.RequiredStatusCheck{Context: "default / gate", IntegrationID: entities.GitHubActionsAppID}
+		audits := []entities.AuditResult{
+			builders.NewAuditResultBuilder().
+				WithRepository(builders.NewRepositoryBuilder().WithName("required").Build()).
+				WithGateChecks("default / gate").WithRequiredStatusChecks(gate).Build(),
+			builders.NewAuditResultBuilder().
+				WithRepository(builders.NewRepositoryBuilder().WithName("drifted").Build()).
+				WithGateChecks("default / gate").Build(),
+			builders.NewAuditResultBuilder().
+				WithRepository(builders.NewRepositoryBuilder().WithName("pending").Build()).
+				WithGateChecks().Build(),
+			builders.NewAuditResultBuilder().
+				WithRepository(builders.NewRepositoryBuilder().WithName("unreadable").Build()).
+				WithGateChecksError("403 Forbidden").Build(),
+			builders.NewAuditResultBuilder().
+				WithRepository(builders.NewRepositoryBuilder().WithName("addons").Build()).
+				WithGateChecks("checks / gate").WithRequiredStatusChecks(entities.RequiredStatusCheck{
+				Context: "checks / gate", IntegrationID: entities.GitHubActionsAppID,
+			}).
+				WithPartialGateChecks(5, entities.PartialGateCheck{Context: "build / gate", PullRequests: 3}).Build(),
+			builders.NewAuditResultBuilder().
+				WithRepository(builders.NewRepositoryBuilder().WithName("private").AsPrivate().Build()).Build(),
+		}
+
+		// when
+		lines := gateSummaryLines(audits)
+
+		// then
+		assert.Equal(t, []string{
+			"CI gate: 2 required, 1 drifted, 1 without a gate check yet, 1 unreadable",
+			"  - rios0rios0/unreadable: could not read its checks: 403 Forbidden",
+			"  - rios0rios0/addons: build / gate on 3 of the 5 recent merges that ran a gate, so not required",
+		}, lines)
+	})
+}
+
+func TestCodeownersSummaryLine(t *testing.T) {
+	t.Parallel()
+
+	t.Run("should count the CODEOWNERS state of every repository the audit covers", func(t *testing.T) {
+		t.Parallel()
+		// given
+		audits := []entities.AuditResult{
+			builders.NewAuditResultBuilder().Build(),
+			builders.NewAuditResultBuilder().WithCodeowners(entities.Codeowners{Present: false}).Build(),
+			builders.NewAuditResultBuilder().WithCodeowners(entities.Codeowners{Present: false}).Build(),
+			builders.NewAuditResultBuilder().
+				WithCodeowners(entities.Codeowners{Present: true, Errors: []string{"x"}}).Build(),
+			builders.NewAuditResultBuilder().WithCodeownersError("boom").Build(),
+			builders.NewAuditResultBuilder().
+				WithRepository(builders.NewRepositoryBuilder().AsFork().Build()).Build(),
+		}
+
+		// when
+		line := codeownersSummaryLine(audits)
+
+		// then
+		assert.Equal(t, "CODEOWNERS: 1 present, 2 missing, 1 invalid, 1 unknown", line)
+	})
+}

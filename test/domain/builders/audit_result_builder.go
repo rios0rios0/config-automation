@@ -44,9 +44,27 @@ func NewAuditResultBuilder() *AuditResultBuilder {
 				AllowedMergeMethods: entities.DesiredAllowedMergeMethods(),
 				IncludedRefs:        []string{entities.BranchRef(entities.DesiredDefaultBranch)},
 				AdminBypass:         true,
+				// The policy's code-owner review, so the default ruleset is compliant.
+				RequireCodeOwnerReview: entities.DesiredCodeOwnerReview,
 			},
+			Codeowners: &entities.Codeowners{Present: true, Errors: []string{}},
 		},
 	}
+}
+
+// WithCodeowners records what GitHub reported about the CODEOWNERS file.
+func (b *AuditResultBuilder) WithCodeowners(codeowners entities.Codeowners) *AuditResultBuilder {
+	b.audit.Codeowners = &codeowners
+	b.audit.CodeownersError = ""
+	return b
+}
+
+// WithCodeownersError mimics a CODEOWNERS read that failed, which leaves
+// Codeowners nil.
+func (b *AuditResultBuilder) WithCodeownersError(msg string) *AuditResultBuilder {
+	b.audit.Codeowners = nil
+	b.audit.CodeownersError = msg
+	return b
 }
 
 func (b *AuditResultBuilder) WithRepository(repo entities.Repository) *AuditResultBuilder {
@@ -101,6 +119,58 @@ func (b *AuditResultBuilder) WithoutRuleset() *AuditResultBuilder {
 
 func (b *AuditResultBuilder) WithRuleset(rs *entities.Ruleset) *AuditResultBuilder {
 	b.audit.Ruleset = rs
+	return b
+}
+
+// WithGateChecks records the CI gate checks every recent merge that
+// carried a gate carried, read from DesiredGateSampleSize of them unless
+// WithPartialGateChecks says otherwise. With no arguments, recent merges
+// were read and no gate was on all of them, or on any.
+func (b *AuditResultBuilder) WithGateChecks(contexts ...string) *AuditResultBuilder {
+	b.audit.GateChecks = append([]string{}, contexts...)
+	if b.audit.GatePullRequests == 0 && len(contexts) > 0 {
+		b.audit.GatePullRequests = entities.DesiredGateSampleSize
+	}
+	if b.audit.MergedPullRequests == 0 {
+		b.audit.MergedPullRequests = entities.DesiredGateSampleSize
+	}
+	return b
+}
+
+// WithNoMergedPullRequests mimics a read of a repository that never
+// merged a pull request: nothing to read the gate from.
+func (b *AuditResultBuilder) WithNoMergedPullRequests() *AuditResultBuilder {
+	b.audit.GateChecks = []string{}
+	b.audit.PartialGateChecks = []entities.PartialGateCheck{}
+	b.audit.GatePullRequests = 0
+	b.audit.MergedPullRequests = 0
+	return b
+}
+
+// WithPartialGateChecks records gate checks only some of the
+// `pullRequests` recent merges carried, which the ruleset must not require.
+func (b *AuditResultBuilder) WithPartialGateChecks(
+	pullRequests int,
+	partial ...entities.PartialGateCheck,
+) *AuditResultBuilder {
+	b.audit.GatePullRequests = pullRequests
+	b.audit.MergedPullRequests = max(b.audit.MergedPullRequests, pullRequests)
+	b.audit.PartialGateChecks = append([]entities.PartialGateCheck{}, partial...)
+	return b
+}
+
+// WithGateChecksError mimics a check-run read that failed, which leaves
+// GateChecks nil.
+func (b *AuditResultBuilder) WithGateChecksError(msg string) *AuditResultBuilder {
+	b.audit.GateChecks = nil
+	b.audit.GateChecksError = msg
+	return b
+}
+
+// WithRequiredStatusChecks sets the checks the seeded ruleset requires.
+// Call it after WithRuleset, which replaces the whole ruleset.
+func (b *AuditResultBuilder) WithRequiredStatusChecks(checks ...entities.RequiredStatusCheck) *AuditResultBuilder {
+	b.audit.Ruleset.RequiredStatusChecks = checks
 	return b
 }
 
