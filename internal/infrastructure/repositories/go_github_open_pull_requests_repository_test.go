@@ -122,6 +122,29 @@ func pullRequestNode(id string, number int, filteredCount int, autoMergeOn bool)
 	return node
 }
 
+// withDefaultBranchRules gives a search node's default branch the ruleset
+// rules GitHub would list for it.
+func withDefaultBranchRules(node map[string]any, rules ...map[string]any) map[string]any {
+	repository, _ := node["repository"].(map[string]any)
+	repository["defaultBranchRef"] = map[string]any{
+		"name":  "main",
+		"rules": map[string]any{"nodes": rules},
+	}
+	return node
+}
+
+// requiredStatusChecksRule is a REQUIRED_STATUS_CHECKS rule requiring contexts.
+func requiredStatusChecksRule(contexts ...string) map[string]any {
+	checks := make([]map[string]any, 0, len(contexts))
+	for _, context := range contexts {
+		checks = append(checks, map[string]any{"context": context})
+	}
+	return map[string]any{
+		"type":       "REQUIRED_STATUS_CHECKS",
+		"parameters": map[string]any{"requiredStatusChecks": checks},
+	}
+}
+
 // searchPage renders one page of the search's answer.
 func searchPage(t *testing.T, issueCount int, next string, nodes ...map[string]any) string {
 	t.Helper()
@@ -196,6 +219,50 @@ func TestGoGithubOpenPullRequestsRepositoryFindAllByAuthor(t *testing.T) {
 		)
 		assert.Contains(t, requests[0].Query, "filteredCount",
 			"totalCount ignores itemTypes, so only filteredCount tells whether auto-merge was ever toggled")
+	})
+
+	t.Run("should read the required status checks of the default branch's rules", func(t *testing.T) {
+		t.Parallel()
+		// given
+		node := withDefaultBranchRules(pullRequestNode("PR_7", 7, 0, false),
+			map[string]any{"type": "PULL_REQUEST", "parameters": map[string]any{}},
+			requiredStatusChecksRule("checks / gate", "dependency-updates / security > verify:dependency-updates"),
+			map[string]any{"type": "NON_FAST_FORWARD", "parameters": nil},
+		)
+		server := &graphQLServer{pages: map[string]string{"": searchPage(t, 1, "", node)}}
+		repository := newOpenPullRequestsRepository(t, server)
+
+		// when
+		found, err := repository.FindAllByAuthor(context.Background(), "rios0rios0", "rios0rios0-bot")
+
+		// then
+		require.NoError(t, err)
+		require.Len(t, found, 1)
+		assert.Equal(t,
+			[]string{"checks / gate", "dependency-updates / security > verify:dependency-updates"},
+			found[0].DefaultBranchRequiredChecks,
+		)
+		assert.True(t, found[0].DefaultBranchRequiresGate())
+		assert.Contains(t, server.requests()[0].Query, "RequiredStatusChecksParameters")
+	})
+
+	t.Run("should report no required check when the default branch has no status-check rule", func(t *testing.T) {
+		t.Parallel()
+		// given
+		node := withDefaultBranchRules(pullRequestNode("PR_8", 8, 0, false),
+			map[string]any{"type": "PULL_REQUEST", "parameters": map[string]any{}},
+		)
+		server := &graphQLServer{pages: map[string]string{"": searchPage(t, 1, "", node)}}
+		repository := newOpenPullRequestsRepository(t, server)
+
+		// when
+		found, err := repository.FindAllByAuthor(context.Background(), "rios0rios0", "rios0rios0-bot")
+
+		// then
+		require.NoError(t, err)
+		require.Len(t, found, 1)
+		assert.Empty(t, found[0].DefaultBranchRequiredChecks)
+		assert.Equal(t, entities.AutoMergeSkipGateNotRequired, found[0].AutoMergeSkipReason("rios0rios0"))
 	})
 
 	t.Run("should report auto-merge on as both enabled and toggled", func(t *testing.T) {

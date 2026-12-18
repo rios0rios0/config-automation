@@ -25,11 +25,22 @@ const (
 
 	visibilityPrivate = "private"
 	visibilityPublic  = "public"
+
+	// ruleTypeRequiredStatusChecks is the rule type of a ruleset's required
+	// status checks.
+	ruleTypeRequiredStatusChecks = "REQUIRED_STATUS_CHECKS"
 )
 
 // openPullRequestsQuery searches the open, non-draft pull requests one author
 // opened in the live repositories of one owner. The search qualifiers narrow
 // it, and the domain checks every field again.
+//
+// The default branch's rules are the active ruleset rules that apply to it,
+// which any account that can read the repository sees (`Ref.rules`), so the
+// bot reads them; classic branch protection would need an administrator and is
+// left out, since harden-repos writes the required gate into the ruleset. A
+// branch holds 2 to 9 rules today: a hundred is far beyond it, and a rule left
+// unread could only make the marker skip, never mark.
 //
 // The timeline filter is read through `filteredCount`, never `totalCount`:
 // GitHub answers `totalCount` with the number of every timeline item, whatever
@@ -69,6 +80,18 @@ const openPullRequestsQuery = `query($search: String!, $first: Int!, $after: Str
           }
           defaultBranchRef {
             name
+            rules(first: 100) {
+              nodes {
+                type
+                parameters {
+                  ... on RequiredStatusChecksParameters {
+                    requiredStatusChecks {
+                      context
+                    }
+                  }
+                }
+              }
+            }
           }
         }
       }
@@ -149,9 +172,23 @@ type githubOpenPullRequest struct {
 		AutoMergeAllowed bool        `json:"autoMergeAllowed"`
 		Owner            githubLogin `json:"owner"`
 		DefaultBranchRef *struct {
-			Name string `json:"name"`
+			Name  string `json:"name"`
+			Rules struct {
+				Nodes []githubBranchRule `json:"nodes"`
+			} `json:"rules"`
 		} `json:"defaultBranchRef"`
 	} `json:"repository"`
+}
+
+// githubBranchRule is one ruleset rule of a branch. Its parameters carry the
+// required status checks only when it is a REQUIRED_STATUS_CHECKS rule.
+type githubBranchRule struct {
+	Type       string `json:"type"`
+	Parameters *struct {
+		RequiredStatusChecks []struct {
+			Context string `json:"context"`
+		} `json:"requiredStatusChecks"`
+	} `json:"parameters"`
 }
 
 // githubOpenPullRequestsPage is the data of one page of openPullRequestsQuery.
@@ -249,22 +286,25 @@ func mapOpenPullRequestToEntity(node githubOpenPullRequest) entities.OpenPullReq
 		visibility = visibilityPrivate
 	}
 	defaultBranch := ""
+	var requiredChecks []string
 	if node.Repository.DefaultBranchRef != nil {
 		defaultBranch = node.Repository.DefaultBranchRef.Name
+		requiredChecks = requiredCheckContexts(node.Repository.DefaultBranchRef.Rules.Nodes)
 	}
 	author := ""
 	if node.Author != nil {
 		author = node.Author.Login
 	}
 	return entities.OpenPullRequest{
-		ID:               node.ID,
-		Number:           node.Number,
-		URL:              node.URL,
-		Author:           author,
-		BaseBranch:       node.BaseRefName,
-		Draft:            node.IsDraft,
-		AutoMergeEnabled: node.AutoMergeRequest != nil,
-		AutoMergeToggled: node.TimelineItems.FilteredCount > 0 || node.AutoMergeRequest != nil,
+		ID:                          node.ID,
+		Number:                      node.Number,
+		URL:                         node.URL,
+		Author:                      author,
+		BaseBranch:                  node.BaseRefName,
+		Draft:                       node.IsDraft,
+		AutoMergeEnabled:            node.AutoMergeRequest != nil,
+		AutoMergeToggled:            node.TimelineItems.FilteredCount > 0 || node.AutoMergeRequest != nil,
+		DefaultBranchRequiredChecks: requiredChecks,
 		Repository: entities.Repository{
 			Name:          node.Repository.Name,
 			Owner:         node.Repository.Owner.Login,
@@ -276,6 +316,21 @@ func mapOpenPullRequestToEntity(node githubOpenPullRequest) entities.OpenPullReq
 			Settings:      entities.RepositorySettings{AllowAutoMerge: node.Repository.AutoMergeAllowed},
 		},
 	}
+}
+
+// requiredCheckContexts returns the contexts every REQUIRED_STATUS_CHECKS rule
+// of a branch requires, in the order GitHub lists them.
+func requiredCheckContexts(rules []githubBranchRule) []string {
+	var contexts []string
+	for _, rule := range rules {
+		if rule.Type != ruleTypeRequiredStatusChecks || rule.Parameters == nil {
+			continue
+		}
+		for _, check := range rule.Parameters.RequiredStatusChecks {
+			contexts = append(contexts, check.Context)
+		}
+	}
+	return contexts
 }
 
 // graphQLRefusal is one reason GraphQL gives for refusing a request.

@@ -19,13 +19,14 @@ name: 'Auto-merge Marker'
 #   * forks (they run none of our CI), archived repositories, drafts, repositories
 #     that do not allow auto-merge, and pull requests into any branch other than the
 #     default one (a chain is merged in order, by hand);
+#   * repositories whose default branch does not require the pipelines gate check
+#     (`checks / gate`, `default / go / gate`): auto-merge waits only for what the
+#     branch rules require, so there an approval would merge a pull request whether
+#     its CI passed or not;
 #   * any pull request whose auto-merge was ever turned on or off, so a person who
 #     turns it off on one pull request is never overridden.
 #
-# Two things auto-merge does NOT change:
-#   * Until CI is a required status check, approving a pull request that has
-#     auto-merge on merges it at once, CI or not: auto-merge waits only for what the
-#     branch rules require, and today most require one approval and no check.
+# One thing auto-merge does NOT change:
 #   * The owner's own pull requests still need someone else's approval. GitHub never
 #     lets an author approve their own pull request, and the bot never approves, so
 #     those stay merged by hand.

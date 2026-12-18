@@ -18,7 +18,7 @@ The CLI takes its owners from the `HARDEN_OWNER` environment variable, a comma-s
 - **Config and docs refresh** — weekly matrix job that runs Claude Code prompt-audit and refresh against eligible non-fork, non-archived, non-disabled repos, updates the in-scope configuration and documentation files only when they've drifted, records the change using the repository's changelog convention, and opens a single PR per repo. `AGENTS.md` is each repository's instruction file, with a one-line `CLAUDE.md` importing it; the refresh moves legacy `CLAUDE.md` guidance into that layout, then audits and refines `AGENTS.md` alongside existing skills and references, agents, custom commands, README, and CONTRIBUTING. It also keeps the [shared ignore rules](#shared-ignore-rules) of [`pipelines`](https://github.com/rios0rios0/pipelines) in each repository's `.gitignore`. Exact paths are discovered separately for each repository. The whole refresh is the `refresh-docs` Go CLI, so the same code runs on GitHub (this repository's workflow) and on Azure DevOps (a [jobs template](#running-on-azure-devops) another organization pins).
 - **Sonar analysis policy** — daily job that applies the fleet's SonarQube Cloud analysis policy to every project of the `rios0rios0` organization: it adds the `sonar.issue.ignore.multicriteria` pairs the fleet needs and triages the findings those rules already raised. Today the policy silences `githubactions:S7637` ("use a full commit SHA") on YAML, because every repository calls the shared CI as `uses: rios0rios0/pipelines/.github/workflows/<name>.yaml@main` and that floating reference is deliberate.
 - **Release reconciliation** — weekly job that diffs every repo's released `CHANGELOG.md` versions against its git tags and re-pushes a missing tag at its bump commit, re-triggering the [`pipelines`](https://github.com/rios0rios0/pipelines) tag-push delivery path to recover a "bumped but never released" gap (a bump whose `main` run failed the quality gate). It pushes only a version above the repository's highest SemVer tag, because a tag push deploys: a lower version is a bump a later release superseded, and is skipped and logged. Delegates detection to the single-sourced pipelines primitive and reuses the same per-owner refresh PATs — no new secret required.
-- **Auto-merge marker** — job every 15 minutes that turns on GitHub's native auto-merge for the open pull requests `rios0rios0-bot` opened in `rios0rios0`'s public repositories (never `rios0rios0`'s own: that is the account that approves), so each one merges by itself once its branch rules are met. It only marks: it never approves, merges, or bypasses a rule. It is **off until the `AUTO_MERGE_MARKER_ENABLED` variable is `true`**; until then every run is a dry run. See [The auto-merge marker](#the-auto-merge-marker).
+- **Auto-merge marker** — job every 15 minutes that turns on GitHub's native auto-merge for the open pull requests `rios0rios0-bot` opened in `rios0rios0`'s public repositories whose default branch requires the pipelines gate check (never `rios0rios0`'s own: that is the account that approves), so each one merges by itself once it is approved and its CI passed. It only marks: it never approves, merges, or bypasses a rule. It is **off until the `AUTO_MERGE_MARKER_ENABLED` variable is `true`**; until then every run is a dry run. See [The auto-merge marker](#the-auto-merge-marker).
 
 ## Prerequisites
 
@@ -320,9 +320,12 @@ What the marker does and does not do:
   private ones are skipped, and `medhub-life` and `prefy`, which hold only private ones, have no leg.
   Forks, archived repositories, drafts, repositories that do not allow auto-merge, and pull requests
   into any branch other than the default one (a chain is merged in order, by hand) are skipped too.
-- **An approval still merges at once.** Auto-merge waits only for what the branch rules require, and
-  most of them require one approval and no status check today. Until CI is a required status check,
-  approving a marked pull request merges it immediately, whether its CI passed or not.
+- **Only where CI is required.** Auto-merge waits only for what the branch rules require, so where no
+  status check is required, approving a marked pull request would merge it at once, CI or not. A pull
+  request is marked only when its repository's default branch requires the pipelines gate check
+  (`checks / gate`, `default / go / gate`: a context that is `gate` or ends with ` / gate`), the one
+  check that is green only when the whole CI run passed. Until `harden-repos` requires it in a
+  repository, that repository's pull requests are skipped as `gate_not_required`.
 - **Your own pull requests stay manual.** `rios0rios0` is the account that approves, so its own pull
   requests are never marked; you merge them yourself, as before.
 
