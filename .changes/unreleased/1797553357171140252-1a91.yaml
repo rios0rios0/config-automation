@@ -1,0 +1,3 @@
+kind: 'Changed'
+body: 'changed the auto-merge marker to mark a pull request only when its repository default branch requires the `rios0rios0/pipelines` gate check (a required status check context that is `gate` or ends with ` / gate`, read from the default branch ruleset rules), skipping the rest as `gate_not_required`, so approving a marked pull request can no longer merge it with CI red'
+time: '2026-12-18T00:22:37.170692617Z'

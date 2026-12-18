@@ -1,6 +1,7 @@
 package entities_test
 
 import (
+	"fmt"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -70,6 +71,52 @@ func TestOpenPullRequestAutoMergeSkipReason(t *testing.T) {
 			want: entities.AutoMergeSkipNotAllowed,
 		},
 		{
+			name:        "should skip a repository whose default branch requires no status check",
+			pullRequest: builders.NewOpenPullRequestBuilder().WithDefaultBranchRequiredChecks().Build(),
+			want:        entities.AutoMergeSkipGateNotRequired,
+		},
+		{
+			name: "should skip a repository whose required status checks hold no gate",
+			pullRequest: builders.NewOpenPullRequestBuilder().WithDefaultBranchRequiredChecks(
+				"default / go / tests > test:all",
+				"dependency-updates / security > verify:dependency-updates",
+			).Build(),
+			want: entities.AutoMergeSkipGateNotRequired,
+		},
+		{
+			name:        "should mark a pull request when the default branch requires `checks / gate`",
+			pullRequest: builders.NewOpenPullRequestBuilder().WithDefaultBranchRequiredChecks("checks / gate").Build(),
+			want:        "",
+		},
+		{
+			name: "should mark a pull request when the default branch requires `default / go / gate` among other checks",
+			pullRequest: builders.NewOpenPullRequestBuilder().WithDefaultBranchRequiredChecks(
+				"dependency-updates / security > verify:dependency-updates",
+				"default / go / gate",
+			).Build(),
+			want: "",
+		},
+		{
+			name: "should not take a check that merely contains the word gate for the gate",
+			pullRequest: builders.NewOpenPullRequestBuilder().WithDefaultBranchRequiredChecks(
+				"security > gate:policy", "checks / gates", "gatekeeper",
+			).Build(),
+			want: entities.AutoMergeSkipGateNotRequired,
+		},
+		{
+			name: "should report a missing gate before the pull request's own reasons",
+			pullRequest: builders.NewOpenPullRequestBuilder().WithDefaultBranchRequiredChecks().
+				AsDraft().Build(),
+			want: entities.AutoMergeSkipGateNotRequired,
+		},
+		{
+			name: "should report the repository's visibility before a missing gate",
+			pullRequest: builders.NewOpenPullRequestBuilder().WithRepository(
+				builders.NewRepositoryBuilder().AsPrivate().WithSettings(allowingAutoMerge).Build(),
+			).WithDefaultBranchRequiredChecks().Build(),
+			want: entities.AutoMergeSkipPrivate,
+		},
+		{
 			name:        "should never mark a pull request the owner opened, since the owner approves pull requests",
 			pullRequest: builders.NewOpenPullRequestBuilder().WithAuthor("Rios0rios0").Build(),
 			want:        entities.AutoMergeSkipOwnersOwn,
@@ -121,6 +168,39 @@ func TestOpenPullRequestAutoMergeSkipReason(t *testing.T) {
 
 			// then
 			assert.Equal(t, tc.want, reason)
+		})
+	}
+}
+
+func TestIsGateCheck(t *testing.T) {
+	t.Parallel()
+
+	cases := []struct {
+		context string
+		want    bool
+	}{
+		{context: "gate", want: true},
+		{context: "checks / gate", want: true},
+		{context: "default / go / gate", want: true},
+		{context: "default / gate", want: true},
+		{context: "checks / gates", want: false},
+		{context: "checks /gate", want: false},
+		{context: "security > gate:policy", want: false},
+		{context: "gatekeeper", want: false},
+		{context: "", want: false},
+	}
+
+	for _, tc := range cases {
+		t.Run(fmt.Sprintf("should judge %q", tc.context), func(t *testing.T) {
+			t.Parallel()
+			// given
+			context := tc.context
+
+			// when
+			isGate := entities.IsGateCheck(context)
+
+			// then
+			assert.Equal(t, tc.want, isGate)
 		})
 	}
 }

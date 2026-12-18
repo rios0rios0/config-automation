@@ -9,7 +9,8 @@ import (
 // OpenPullRequestBuilder constructs entities.OpenPullRequest values for tests
 // with a fluent API. The defaults are a pull request the auto-merge marker
 // marks: opened by `rios0rios0-bot` into `main` of a public, non-fork
-// repository of `rios0rios0` that allows auto-merge, never marked before.
+// repository of `rios0rios0` that allows auto-merge and requires the pipelines
+// gate (`checks / gate`) on its default branch, never marked before.
 type OpenPullRequestBuilder struct {
 	pullRequest entities.OpenPullRequest
 }
@@ -19,12 +20,13 @@ func NewOpenPullRequestBuilder() *OpenPullRequestBuilder {
 	repository := NewRepositoryBuilder().WithCompliantSettings().Build()
 	return &OpenPullRequestBuilder{
 		pullRequest: entities.OpenPullRequest{
-			ID:         "PR_example1",
-			Number:     1,
-			URL:        "https://github.com/rios0rios0/example/pull/1",
-			Author:     "rios0rios0-bot",
-			BaseBranch: repository.DefaultBranch,
-			Repository: repository,
+			ID:                          "PR_example1",
+			Number:                      1,
+			URL:                         "https://github.com/rios0rios0/example/pull/1",
+			Author:                      "rios0rios0-bot",
+			BaseBranch:                  repository.DefaultBranch,
+			DefaultBranchRequiredChecks: []string{"checks / gate"},
+			Repository:                  repository,
 		},
 	}
 }
@@ -58,6 +60,13 @@ func (b *OpenPullRequestBuilder) WithRepository(repository entities.Repository) 
 // WithBaseBranch sets the branch the pull request merges into.
 func (b *OpenPullRequestBuilder) WithBaseBranch(branch string) *OpenPullRequestBuilder {
 	b.pullRequest.BaseBranch = branch
+	return b
+}
+
+// WithDefaultBranchRequiredChecks sets the required status check contexts of
+// the repository's default branch; none means the branch requires no check.
+func (b *OpenPullRequestBuilder) WithDefaultBranchRequiredChecks(contexts ...string) *OpenPullRequestBuilder {
+	b.pullRequest.DefaultBranchRequiredChecks = contexts
 	return b
 }
 

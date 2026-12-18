@@ -2,6 +2,7 @@ package entities
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 )
 
@@ -19,12 +20,27 @@ const (
 	AutoMergeSkipFork             = "fork"
 	AutoMergeSkipArchived         = "archived"
 	AutoMergeSkipNotAllowed       = "auto_merge_not_allowed"
+	AutoMergeSkipGateNotRequired  = "gate_not_required"
 	AutoMergeSkipOwnersOwn        = "owners_own"
 	AutoMergeSkipNotDefaultBranch = "not_default_branch"
 	AutoMergeSkipDraft            = "draft"
 	AutoMergeSkipAlreadyEnabled   = "already_enabled"
 	AutoMergeSkipToggledBefore    = "toggled_before"
 )
+
+// GateCheckName is the display name of the job every base workflow of
+// rios0rios0/pipelines ends with: it fails when any CI job of the run failed or
+// was cancelled. A consumer sees it as `<calling job> / gate`, or
+// `<calling job> / <composed job> / gate` through a composed workflow.
+const GateCheckName = "gate"
+
+// IsGateCheck reports whether a required status check context is a pipelines
+// gate: exactly `gate`, or a name whose last ` / ` segment is `gate`. A context
+// that merely contains the word, such as `security > gate:policy` or
+// `checks / gates`, is not one.
+func IsGateCheck(context string) bool {
+	return context == GateCheckName || strings.HasSuffix(context, " / "+GateCheckName)
+}
 
 // OpenPullRequest is an open pull request the auto-merge marker found: the
 // repository it targets and the two facts about auto-merge the marker needs.
@@ -43,7 +59,17 @@ type OpenPullRequest struct {
 	// pull request at least once, by anyone: its timeline holds an
 	// AutoMergeEnabledEvent or an AutoMergeDisabledEvent.
 	AutoMergeToggled bool
-	Repository       Repository
+	// DefaultBranchRequiredChecks are the contexts of the required status
+	// checks the repository's rulesets put on its default branch.
+	DefaultBranchRequiredChecks []string
+	Repository                  Repository
+}
+
+// DefaultBranchRequiresGate reports whether the default branch requires a
+// pipelines gate check, the one check that is green only when the whole CI run
+// passed.
+func (p OpenPullRequest) DefaultBranchRequiresGate() bool {
+	return slices.ContainsFunc(p.DefaultBranchRequiredChecks, IsGateCheck)
 }
 
 // Reference returns `owner/name#number`, the pull request's name in the logs.
@@ -67,7 +93,10 @@ type autoMergeRule struct {
 // offers auto-merge on public repositories only, a fork runs none of our CI,
 // and an archived repository takes no merge. A pull request into a branch
 // other than the default one belongs to a chain that is merged in order, by
-// hand, so it is never marked. A pull request the owner opened is never marked
+// hand, so it is never marked. A repository whose default branch does not
+// require the pipelines gate is left alone: auto-merge waits only for what the
+// branch rules require, so there approving a marked pull request would merge it
+// whether its CI passed or not. A pull request the owner opened is never marked
 // either: the owner is the account that approves pull requests, so its own are
 // merged by hand, whatever the author list says. A pull request whose auto-merge was ever turned
 // on or off is left alone as well: whoever turned it off on that one pull
@@ -82,6 +111,9 @@ func autoMergeRules() []autoMergeRule {
 		{AutoMergeSkipArchived, func(p OpenPullRequest, _ string) bool { return p.Repository.Archived }},
 		{AutoMergeSkipNotAllowed, func(p OpenPullRequest, _ string) bool {
 			return !p.Repository.Settings.AllowAutoMerge
+		}},
+		{AutoMergeSkipGateNotRequired, func(p OpenPullRequest, _ string) bool {
+			return !p.DefaultBranchRequiresGate()
 		}},
 		{AutoMergeSkipOwnersOwn, func(p OpenPullRequest, owner string) bool {
 			return strings.EqualFold(p.Author, owner)
