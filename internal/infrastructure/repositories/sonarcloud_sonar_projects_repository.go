@@ -41,10 +41,11 @@ type SonarCloudSonarProjectsRepository struct {
 
 // NewSonarCloudSonarProjectsRepository is the constructor the composition
 // root calls. The host carries no trailing slash by the time it gets
-// here (NewSonarConfig trims it).
+// here (NewSonarConfig trims it). Its calls go through NewHTTPClient, never
+// [http.DefaultClient], which has no timeout.
 func NewSonarCloudSonarProjectsRepository(config SonarConfig) *SonarCloudSonarProjectsRepository {
 	return &SonarCloudSonarProjectsRepository{
-		client: http.DefaultClient,
+		client: NewHTTPClient(),
 		host:   config.Host,
 		token:  config.Token,
 	}
