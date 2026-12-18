@@ -1,3 +1,0 @@
-kind: 'Fixed'
-body: 'fixed the default-branch audit, which could read no repository: the audit tokens of the owners hold no `Contents` or `Pull requests` permission, so it now reads with the shared automation token, as the other automation does'
-time: '2026-12-18T03:21:26.178409901Z'

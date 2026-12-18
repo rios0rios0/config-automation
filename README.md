@@ -33,7 +33,7 @@ the Claude Code token, the SonarQube Cloud token and the commit-signing key are 
 | `PERSONAL_ACCESS_TOKEN`   | `rios0rios0`  | `rios0rios0-bot`'s **classic** PAT: refreshes and reconciles every repository of this owner, and turns auto-merge on. |
 | `MEDHUB_ACCESS_TOKEN`     | `medhub-life` | `rios0rios0-bot`'s fine-grained PAT: the same, for `medhub-life`.                                |
 | `PREFY_ACCESS_TOKEN`      | `prefy`       | `rios0rios0-bot`'s fine-grained PAT: the same, for `prefy`.                                      |
-| `AUDIT_PERSONAL_TOKEN`    | `rios0rios0`  | The owner's own read-only fine-grained PAT: the daily compliance audit of this owner.            |
+| `AUDIT_PERSONAL_TOKEN`    | `rios0rios0`  | The owner's own read-only fine-grained PAT: the daily compliance and default-branch audits.      |
 | `AUDIT_MEDHUB_TOKEN`      | `medhub-life` | The same, for `medhub-life`, from one of its administrators.                                     |
 | `AUDIT_PREFY_TOKEN`       | `prefy`       | The same, for `prefy`, from one of its administrators.                                           |
 | `SSH_SIGNING_KEY`         | —             | Optional: `rios0rios0-bot`'s SSH signing key, which signs the refresh commits.                   |
@@ -67,6 +67,8 @@ owner's repositories, lasting 366 days or less, and read-only:
   the immutable releases setting (`GET /repos/{owner}/{repo}/immutable-releases`); changing either
   is phase 3, which — like every other apply phase — only runs locally and needs
   `Administration: write`.
+- `Contents: read` and `Pull requests: read`, for the default-branch audit: the default branch's
+  history, and the pull requests merged into it.
 
 GitHub's REST API shows a repository's merge settings only to a token that can push, so the audit
 reads them through GraphQL, which shows them to any token that can read the repository: a read-only
@@ -363,10 +365,9 @@ it reads and never writes, and the job fails on anything it finds.
   further back: `gh workflow run default-branch-audit.yaml -R rios0rios0/config-automation -f window=168h`.
 - **An unread repository is not a clean one.** A repository that cannot be read fails the run like a
   violation does, and a listing failure fails it before anything is read.
-- **It reads with the shared automation token.** It needs `Contents: read` and `Pull requests: read`,
-  which the owners' `AUDIT_*` tokens do not hold (and only a token's owner can add, in the web UI),
-  so it uses the token the other automation uses. It only reads GitHub's own record, so that token
-  cannot hide its account's pushes or merges.
+- **The token needs `Contents: read` and `Pull requests: read`.** The workflow prefers the owner's
+  audit token (`AUDIT_*`) over the shared automation token, so an audit token must hold those two
+  reads besides the compliance audit's; without them every repository reports as unreadable.
 - **No exemption list.** Over a 7-day calibration (2026-12-17), the only finding across the three
   owners was the owner's own history restart of one repository, so no login is exempt.
 
