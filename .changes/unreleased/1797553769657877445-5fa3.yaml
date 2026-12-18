@@ -1,0 +1,3 @@
+kind: 'Changed'
+body: 'changed the `main-protection` ruleset to require a code owner''s review (`require_code_owner_review` on its `pull_request` rule) on every repository of our own, so with `* @rios0rios0` in `CODEOWNERS` no collaborator or bot can approve a pull request into merging; the audit reports a ruleset without it as `ruleset_code_owner_review=missing` and phase 4 rewrites it by ID, while a fork keeps the rule off, its `CODEOWNERS` being its upstream''s'
+time: '2026-12-18T00:29:29.657815185Z'

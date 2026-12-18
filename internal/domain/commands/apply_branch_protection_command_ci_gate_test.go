@@ -180,6 +180,21 @@ func TestApplyBranchProtectionCommandCIGate(t *testing.T) {
 				WithNoMergedPullRequests().WithRequiredStatusChecks(gateCheck()).Build(),
 			"gate unreadable": builders.NewAuditResultBuilder().WithGateChecksError("boom").Build(),
 			"no ruleset":      builders.NewAuditResultBuilder().WithoutRuleset().WithGateChecks().Build(),
+			"code-owner review off": builders.NewAuditResultBuilder().WithRuleset(&entities.Ruleset{
+				ID: 1, Name: entities.DesiredRulesetName, HasNonFastForward: true,
+				AllowedMergeMethods: entities.DesiredAllowedMergeMethods(),
+				IncludedRefs:        []string{entities.BranchRef(entities.DesiredDefaultBranch)}, AdminBypass: true,
+			}).Build(),
+			"CODEOWNERS missing": builders.NewAuditResultBuilder().
+				WithCodeowners(entities.Codeowners{Present: false}).Build(),
+			"fork without code-owner review": builders.NewAuditResultBuilder().
+				WithRepository(builders.NewRepositoryBuilder().WithCompliantSettings().AsFork().Build()).
+				WithActionsEnabled(false).
+				WithRuleset(&entities.Ruleset{
+					ID: 1, Name: entities.DesiredRulesetName, HasNonFastForward: true,
+					AllowedMergeMethods: entities.DesiredAllowedMergeMethods(),
+					IncludedRefs:        []string{entities.BranchRef(entities.DesiredDefaultBranch)}, AdminBypass: true,
+				}).Build(),
 		}
 
 		for name, audit := range cases {

@@ -692,6 +692,24 @@ func printSummary(audits []entities.AuditResult) {
 	fmt.Fprintf(os.Stdout, "\nSummary: %d repos (%d public, %d private, %d forks)\n", total, public, private, forks)
 	fmt.Fprintf(os.Stdout, "Branch protection: %d enabled, %d unavailable\n", protected, unavailable)
 	printGateSummary(audits)
+	fmt.Fprintln(os.Stdout, codeownersSummaryLine(audits))
+}
+
+// codeownersSummaryLine counts the CODEOWNERS states of the repositories
+// the audit covers (AuditResult.CoversCodeowners); every one that is not
+// present is also an issue.
+func codeownersSummaryLine(audits []entities.AuditResult) string {
+	counts := map[string]int{}
+	for _, a := range audits {
+		counts[a.CodeownersState()]++
+	}
+	return fmt.Sprintf(
+		"CODEOWNERS: %d present, %d missing, %d invalid, %d unknown",
+		counts[entities.CodeownersStatePresent],
+		counts[entities.CodeownersStateMissing],
+		counts[entities.CodeownersStateInvalid],
+		counts[entities.CodeownersStateUnknown],
+	)
 }
 
 // printGateSummary is the CI gate rule's informational note. The rule

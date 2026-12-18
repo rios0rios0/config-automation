@@ -207,3 +207,28 @@ func TestGateSummaryLines(t *testing.T) {
 		}, lines)
 	})
 }
+
+func TestCodeownersSummaryLine(t *testing.T) {
+	t.Parallel()
+
+	t.Run("should count the CODEOWNERS state of every repository the audit covers", func(t *testing.T) {
+		t.Parallel()
+		// given
+		audits := []entities.AuditResult{
+			builders.NewAuditResultBuilder().Build(),
+			builders.NewAuditResultBuilder().WithCodeowners(entities.Codeowners{Present: false}).Build(),
+			builders.NewAuditResultBuilder().WithCodeowners(entities.Codeowners{Present: false}).Build(),
+			builders.NewAuditResultBuilder().
+				WithCodeowners(entities.Codeowners{Present: true, Errors: []string{"x"}}).Build(),
+			builders.NewAuditResultBuilder().WithCodeownersError("boom").Build(),
+			builders.NewAuditResultBuilder().
+				WithRepository(builders.NewRepositoryBuilder().AsFork().Build()).Build(),
+		}
+
+		// when
+		line := codeownersSummaryLine(audits)
+
+		// then
+		assert.Equal(t, "CODEOWNERS: 1 present, 2 missing, 1 invalid, 1 unknown", line)
+	})
+}

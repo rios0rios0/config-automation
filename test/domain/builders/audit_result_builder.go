@@ -44,9 +44,27 @@ func NewAuditResultBuilder() *AuditResultBuilder {
 				AllowedMergeMethods: entities.DesiredAllowedMergeMethods(),
 				IncludedRefs:        []string{entities.BranchRef(entities.DesiredDefaultBranch)},
 				AdminBypass:         true,
+				// The policy's code-owner review, so the default ruleset is compliant.
+				RequireCodeOwnerReview: entities.DesiredCodeOwnerReview,
 			},
+			Codeowners: &entities.Codeowners{Present: true, Errors: []string{}},
 		},
 	}
+}
+
+// WithCodeowners records what GitHub reported about the CODEOWNERS file.
+func (b *AuditResultBuilder) WithCodeowners(codeowners entities.Codeowners) *AuditResultBuilder {
+	b.audit.Codeowners = &codeowners
+	b.audit.CodeownersError = ""
+	return b
+}
+
+// WithCodeownersError mimics a CODEOWNERS read that failed, which leaves
+// Codeowners nil.
+func (b *AuditResultBuilder) WithCodeownersError(msg string) *AuditResultBuilder {
+	b.audit.Codeowners = nil
+	b.audit.CodeownersError = msg
+	return b
 }
 
 func (b *AuditResultBuilder) WithRepository(repo entities.Repository) *AuditResultBuilder {

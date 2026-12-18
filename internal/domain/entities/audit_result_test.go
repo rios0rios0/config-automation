@@ -280,6 +280,8 @@ func TestAuditResultComputeIssues(t *testing.T) {
 				AllowedMergeMethods: entities.DesiredAllowedMergeMethods(),
 				IncludedRefs:        []string{"refs/heads/reworked"},
 				AdminBypass:         true,
+				// The ruleset is one body for every repository it covers, forks included.
+				RequireCodeOwnerReview: entities.DesiredCodeOwnerReview,
 			}).
 			Build()
 

@@ -76,6 +76,10 @@ func diffAudits(before, after entities.AuditResult) []ComplianceDiff {
 	diffs = append(diffs, diffSecurity(before, after)...)
 	diffs = append(diffs, diffBranchProtection(before, after)...)
 	diffs = append(diffs, diffRuleset(before, after)...)
+	// No phase writes CODEOWNERS; a change here is a pull request that
+	// landed between the two audits.
+	diffs = appendStringDiff(diffs, after.Repository.QualifiedName(), "codeowners",
+		before.CodeownersState(), after.CodeownersState())
 	return diffs
 }
 
@@ -137,6 +141,8 @@ func diffRuleset(before, after entities.AuditResult) []ComplianceDiff {
 			before.Ruleset.AdminBypass, after.Ruleset.AdminBypass)
 		diffs = appendStringDiff(diffs, name, "ruleset_allowed_merge_methods",
 			mergeMethodsLabel(before.Ruleset), mergeMethodsLabel(after.Ruleset))
+		diffs = appendBoolDiff(diffs, name, "ruleset_code_owner_review",
+			before.Ruleset.RequireCodeOwnerReview, after.Ruleset.RequireCodeOwnerReview)
 	}
 	// Compared even when one side has no ruleset, so the run that creates a
 	// ruleset with the CI gate reports the gate it now requires.

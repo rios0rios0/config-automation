@@ -35,7 +35,9 @@ type RequiredStatusCheck struct {
 // policy enforces: the `main-protection` ruleset with the
 // `non_fast_forward` rule targeting the repository's default branch
 // (Repository.ProtectedBranch), a `pull_request` rule pinning the allowed
-// merge methods, a `required_status_checks` rule requiring the CI gate
+// merge methods and, on a repository of our own, requiring a code owner's
+// review, a
+// `required_status_checks` rule requiring the CI gate
 // (AuditResult.GateChecks), and a bypass actor for the repository admin
 // role so the owner can still force-push. The name predates forks whose default
 // branch is not `main`; it stays, because renaming it would turn every
@@ -63,6 +65,12 @@ type Ruleset struct {
 	// the repository's default branch, which the ruleset does not carry.
 	IncludedRefs []string
 	AdminBypass  bool
+	// RequireCodeOwnerReview is the pull_request rule's
+	// `require_code_owner_review`: an approval counts only from a code owner
+	// of the files changed. False when the ruleset has no pull_request rule.
+	// Whether it must be on depends on the repository, not the ruleset
+	// (AuditResult.RequiresCodeOwnerReview), so IsCompliant leaves it out.
+	RequireCodeOwnerReview bool
 	// RequiredStatusChecks is the `required_status_checks` rule's list,
 	// verbatim. Nil means the ruleset has no such rule.
 	RequiredStatusChecks []RequiredStatusCheck

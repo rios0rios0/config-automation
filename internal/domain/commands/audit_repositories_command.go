@@ -16,6 +16,7 @@ type AuditRepositoriesCommand struct {
 	securityRepo         repositories.SecuritySettingsRepository
 	branchProtectionRepo repositories.BranchProtectionsRepository
 	checkRunsRepo        repositories.CheckRunsRepository
+	codeownersRepo       repositories.CodeownersRepository
 }
 
 // NewAuditRepositoriesCommand is the constructor the composition root calls.
@@ -24,12 +25,14 @@ func NewAuditRepositoriesCommand(
 	securityRepo repositories.SecuritySettingsRepository,
 	branchProtectionRepo repositories.BranchProtectionsRepository,
 	checkRunsRepo repositories.CheckRunsRepository,
+	codeownersRepo repositories.CodeownersRepository,
 ) *AuditRepositoriesCommand {
 	return &AuditRepositoriesCommand{
 		reposRepo:            reposRepo,
 		securityRepo:         securityRepo,
 		branchProtectionRepo: branchProtectionRepo,
 		checkRunsRepo:        checkRunsRepo,
+		codeownersRepo:       codeownersRepo,
 	}
 }
 
@@ -148,7 +151,25 @@ func (c AuditRepositoriesCommand) auditOne(
 		Ruleset:          ruleset,
 	}
 	c.findGateChecks(ctx, owner, &audit)
+	c.findCodeowners(ctx, owner, &audit)
 	return audit
+}
+
+// findCodeowners reads the CODEOWNERS file GitHub sees, only where the
+// audit covers it (AuditResult.CoversCodeowners). A failed read is
+// recorded in CodeownersError, which the audit reports as
+// `codeowners=unknown`, never as an AuditError that would make phases 2-4
+// skip the repository.
+func (c AuditRepositoriesCommand) findCodeowners(ctx context.Context, owner string, audit *entities.AuditResult) {
+	if !audit.CoversCodeowners() {
+		return
+	}
+	codeowners, err := c.codeownersRepo.FindByRepository(ctx, owner, audit.Repository.Name)
+	if err != nil {
+		audit.CodeownersError = err.Error()
+		return
+	}
+	audit.Codeowners = &codeowners
 }
 
 // findGateChecks reads the CI gate checks the ruleset must require — the

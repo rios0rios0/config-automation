@@ -84,6 +84,8 @@ func TestRulesetIsCompliant(t *testing.T) {
 			AllowedMergeMethods: entities.DesiredAllowedMergeMethods(),
 			IncludedRefs:        []string{"refs/heads/main"},
 			AdminBypass:         true,
+			// The policy's code-owner review.
+			RequireCodeOwnerReview: entities.DesiredCodeOwnerReview,
 		}
 	}
 
@@ -163,6 +165,20 @@ func TestRulesetIsCompliant(t *testing.T) {
 
 		// then
 		assert.False(t, result)
+	})
+
+	t.Run("should leave code-owner review to the repository it protects", func(t *testing.T) {
+		t.Parallel()
+		// given — required on a repository of our own, exempt on a fork: the
+		// ruleset alone cannot tell (AuditResult.RequiresCodeOwnerReview).
+		ruleset := compliant()
+		ruleset.RequireCodeOwnerReview = false
+
+		// when
+		result := ruleset.IsCompliant("main")
+
+		// then
+		assert.True(t, result)
 	})
 }
 

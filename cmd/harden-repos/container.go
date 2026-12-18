@@ -18,7 +18,7 @@ type commandSet struct {
 	ApplySonar      *commands.ApplySonarPolicyCommand
 }
 
-// initializeCommands is the composition root: the four GitHub adapters
+// initializeCommands is the composition root: the five GitHub adapters
 // share one client, and the compiler checks every dependency.
 func initializeCommands() (commandSet, error) {
 	githubClient, err := repositories.NewGithubClient()
@@ -29,9 +29,16 @@ func initializeCommands() (commandSet, error) {
 	securityRepo := repositories.NewGoGithubSecuritySettingsRepository(githubClient)
 	protectionsRepo := repositories.NewGoGithubBranchProtectionsRepository(githubClient)
 	checkRunsRepo := repositories.NewGoGithubCheckRunsRepository(githubClient)
+	codeownersRepo := repositories.NewGoGithubCodeownersRepository(githubClient)
 	sonarRepo := repositories.NewSonarCloudSonarProjectsRepository(repositories.NewSonarConfig())
 	return commandSet{
-		Audit:           commands.NewAuditRepositoriesCommand(reposRepo, securityRepo, protectionsRepo, checkRunsRepo),
+		Audit: commands.NewAuditRepositoriesCommand(
+			reposRepo,
+			securityRepo,
+			protectionsRepo,
+			checkRunsRepo,
+			codeownersRepo,
+		),
 		ApplyRepo:       commands.NewApplyRepositorySettingsCommand(reposRepo),
 		ApplySecurity:   commands.NewApplySecuritySettingsCommand(securityRepo),
 		ApplyProtection: commands.NewApplyBranchProtectionCommand(protectionsRepo),

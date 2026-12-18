@@ -35,7 +35,40 @@ type AuditResult struct {
 	// AuditError: that would make phases 2-4 skip the repository over a
 	// read that only refines one rule.
 	GateChecksError string
+	// Codeowners is the CODEOWNERS file GitHub sees on the default branch.
+	// Nil when it was not read (CoversCodeowners) or could not be
+	// (CodeownersError says why).
+	Codeowners *Codeowners
+	// CodeownersError is why Codeowners could not be read; like
+	// GateChecksError, never an AuditError.
+	CodeownersError string
 	AuditError      string
+}
+
+// CoversCodeowners reports whether the CODEOWNERS audit covers this
+// repository: a public repository of our own whose protection endpoints
+// answer, the ones whose ruleset requires a code owner's review
+// (DesiredCodeOwnerReview). A fork is left out: its CODEOWNERS, if any, is
+// its upstream's and names its upstream's people.
+func (a AuditResult) CoversCodeowners() bool {
+	return !a.Repository.Private && !a.Repository.Fork && a.BranchProtection.Available
+}
+
+// CodeownersState classifies the CODEOWNERS file for the audit summary and
+// the before/after report: one of the CodeownersState constants.
+func (a AuditResult) CodeownersState() string {
+	switch {
+	case a.AuditError != "" || !a.CoversCodeowners():
+		return CodeownersStateNotCovered
+	case a.CodeownersError != "" || a.Codeowners == nil:
+		return CodeownersStateUnknown
+	case !a.Codeowners.Present:
+		return CodeownersStateMissing
+	case len(a.Codeowners.Errors) > 0:
+		return CodeownersStateInvalid
+	default:
+		return CodeownersStatePresent
+	}
 }
 
 // CoversCIGate reports whether the CI gate rule covers this repository:
@@ -68,13 +101,30 @@ func (a AuditResult) DesiredRequiredStatusChecks() []RequiredStatusCheck {
 }
 
 // IsRulesetCompliant reports whether phase 4 can leave the ruleset alone:
-// it exists, matches the policy (Ruleset.IsCompliant), and requires the
-// gate checks the audit found. It is the verdict rulesetIssues reports,
-// so the audit never flags a ruleset that phase 4 would then skip.
+// it exists, matches the policy (Ruleset.IsCompliant), requires a code
+// owner's review where the repository needs one, and requires the gate
+// checks the audit found. It is the verdict rulesetIssues reports, so the
+// audit never flags a ruleset that phase 4 would then skip.
 func (a AuditResult) IsRulesetCompliant() bool {
 	return a.Ruleset != nil &&
 		a.Ruleset.IsCompliant(a.Repository.ProtectedBranch()) &&
+		a.hasCodeOwnerReview() &&
 		a.requiresGateChecks()
+}
+
+// RequiresCodeOwnerReview reports whether this repository's ruleset must
+// require a code owner's review (DesiredCodeOwnerReview): a repository of
+// our own does; a fork does not, since its CODEOWNERS, if any, is its
+// upstream's. Phase 4 writes it as this says, so a fork's ruleset keeps
+// the rule off as before, and the audit does not check a fork's.
+func (a AuditResult) RequiresCodeOwnerReview() bool {
+	return DesiredCodeOwnerReview && !a.Repository.Fork
+}
+
+// hasCodeOwnerReview reports whether the ruleset requires a code owner's
+// review wherever the repository needs one.
+func (a AuditResult) hasCodeOwnerReview() bool {
+	return !a.RequiresCodeOwnerReview() || (a.Ruleset != nil && a.Ruleset.RequireCodeOwnerReview)
 }
 
 // GateState classifies the repository for the CI gate rule (GateState).
@@ -136,6 +186,9 @@ func (a AuditResult) HasForcePushRuleset() bool {
 //   - private repos on GitHub Free skip allow_auto_merge (silent noop),
 //     secret scanning, branch protection, and the ruleset.
 //   - the wiki setting is skipped for repos in DesiredWikiAllowlist.
+//   - a public repository of our own needs a valid CODEOWNERS file
+//     (codeowners=missing/invalid/unknown), since its ruleset requires a
+//     code owner's review; forks are not checked.
 //   - the ruleset must require exactly the CI gate checks every recently
 //     merged pull request carried, none included (ruleset_required_checks);
 //     a failed read, or no merged pull request at all, is never an issue,
@@ -161,6 +214,7 @@ func (a AuditResult) ComputeIssues() []string {
 
 	if !a.Repository.Fork {
 		issues = append(issues, a.secretScanningIssues()...)
+		issues = append(issues, a.codeownersIssues()...)
 	}
 
 	issues = append(issues, a.branchProtectionIssues()...)
@@ -255,6 +309,20 @@ func (a AuditResult) secretScanningIssues() []string {
 	return issues
 }
 
+// codeownersIssues reports a CODEOWNERS file that is missing, broken, or
+// could not be read (`codeowners=unknown`, the same posture as
+// dependabot_alerts): without a valid file the ruleset's code-owner review
+// requires nothing beyond the approval itself. Audit only: no phase
+// writes the file.
+func (a AuditResult) codeownersIssues() []string {
+	switch state := a.CodeownersState(); state {
+	case CodeownersStateUnknown, CodeownersStateMissing, CodeownersStateInvalid:
+		return []string{"codeowners=" + state}
+	default:
+		return nil
+	}
+}
+
 func (a AuditResult) branchProtectionIssues() []string {
 	if !a.BranchProtection.Enabled {
 		return []string{"branch_protection=off"}
@@ -299,6 +367,9 @@ func (a AuditResult) rulesetIssues() []string {
 	}
 	if !a.Ruleset.AdminBypass {
 		issues = append(issues, "ruleset_admin_bypass=missing")
+	}
+	if !a.hasCodeOwnerReview() {
+		issues = append(issues, "ruleset_code_owner_review=missing")
 	}
 	if !a.requiresGateChecks() {
 		issues = append(issues, fmt.Sprintf(

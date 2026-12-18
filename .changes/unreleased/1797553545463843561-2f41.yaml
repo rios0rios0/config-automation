@@ -1,0 +1,3 @@
+kind: 'Added'
+body: 'added an audit-only CODEOWNERS check for public repositories of our own: `GET /repos/{owner}/{repo}/codeowners/errors` answering 404 is reported as `codeowners=missing`, a list of errors as `codeowners=invalid` and a failed read as `codeowners=unknown`, the summary counts each state, and no phase ever writes the file'
+time: '2026-12-18T00:25:45.463761931Z'

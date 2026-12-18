@@ -14,7 +14,7 @@ The CLI takes its owners from the `HARDEN_OWNER` environment variable, a comma-s
 
 ## Features
 
-- **Repo compliance audit** — daily cron that fails CI if any repo in any configured owner drifts from the hardening policy (Dependabot, secret scanning, push protection, immutable releases, branch protection, `main-protection` ruleset with the CI gate as a required check, merge settings, wiki/projects flags, and GitHub Actions disabled on forks).
+- **Repo compliance audit** — daily cron that fails CI if any repo in any configured owner drifts from the hardening policy (Dependabot, secret scanning, push protection, immutable releases, branch protection, `main-protection` ruleset with code-owner review and the CI gate as a required check, a valid `CODEOWNERS` file, merge settings, wiki/projects flags, and GitHub Actions disabled on forks).
 - **Config and docs refresh** — weekly matrix job that runs Claude Code prompt-audit and refresh against eligible non-fork, non-archived, non-disabled repos, updates the in-scope configuration and documentation files only when they've drifted, records the change using the repository's changelog convention, and opens a single PR per repo. `AGENTS.md` is each repository's instruction file, with a one-line `CLAUDE.md` importing it; the refresh moves legacy `CLAUDE.md` guidance into that layout, then audits and refines `AGENTS.md` alongside existing skills and references, agents, custom commands, README, and CONTRIBUTING. It also keeps the [shared ignore rules](#shared-ignore-rules) of [`pipelines`](https://github.com/rios0rios0/pipelines) in each repository's `.gitignore`. Exact paths are discovered separately for each repository. The whole refresh is the `refresh-docs` Go CLI, so the same code runs on GitHub (this repository's workflow) and on Azure DevOps (a [jobs template](#running-on-azure-devops) another organization pins).
 - **Sonar analysis policy** — daily job that applies the fleet's SonarQube Cloud analysis policy to every project of the `rios0rios0` organization: it adds the `sonar.issue.ignore.multicriteria` pairs the fleet needs and triages the findings those rules already raised. Today the policy silences `githubactions:S7637` ("use a full commit SHA") on YAML, because every repository calls the shared CI as `uses: rios0rios0/pipelines/.github/workflows/<name>.yaml@main` and that floating reference is deliberate.
 - **Release reconciliation** — weekly job that diffs every repo's released `CHANGELOG.md` versions against its git tags and re-pushes a missing tag at its bump commit, re-triggering the [`pipelines`](https://github.com/rios0rios0/pipelines) tag-push delivery path to recover a "bumped but never released" gap (a bump whose `main` run failed the quality gate). It pushes only a version above the repository's highest SemVer tag, because a tag push deploys: a lower version is a bump a later release superseded, and is skipped and logged. Delegates detection to the single-sourced pipelines primitive and reuses the same per-owner refresh PATs — no new secret required.
@@ -72,10 +72,11 @@ GitHub's REST API shows a repository's merge settings only to a token that can p
 reads them through GraphQL, which shows them to any token that can read the repository: a read-only
 token is enough, and giving it `Contents: write` to read them would undo that.
 
-The CI gate's reads — a repository's closed pull requests and a commit's check runs — answer an
-anonymous request on a public repository, the only kind the gate covers, so they should need no
-permission of their own. That was checked without a token, not with the audit token itself: the
-first scheduled audit's `CI gate:` line must show 0 unreadable.
+The CI gate's reads — a repository's closed pull requests and a commit's check runs — and the
+CODEOWNERS check (`GET /repos/{owner}/{repo}/codeowners/errors`) answer an anonymous request on a
+public repository, the only kind they cover, so they should need no permission of their own. That
+was checked without a token, not with the audit token itself: the first scheduled audit must show
+`0 unreadable` on its `CI gate:` line and `0 unknown` on its `CODEOWNERS:` line.
 
 While an owner's `AUDIT_*` secret is unset, the audit falls back to that owner's bot token, which
 then needs these reads too.
@@ -587,6 +588,20 @@ The CLI follows the 5-phase compliance model:
   default branch. That is `main` on every repository of our own, but a fork keeps its upstream's `master` or a
   working branch of its own, so the audit and phase 4 never assume `main`: the ruleset names the default branch
   as `refs/heads/<branch>` and is also accepted when it targets `~DEFAULT_BRANCH`.
+
+  **The ruleset requires a code owner's review** (`require_code_owner_review` on its `pull_request` rule):
+  an approval counts only from a code owner of the files a pull request changes, so with `* @rios0rios0`
+  in `CODEOWNERS` no collaborator or bot can approve a pull request into merging, and the owner's admin
+  bypass covers the owner's own pull requests, which nobody else can approve. A ruleset without it is
+  reported as `ruleset_code_owner_review=missing` and rewritten by ID. Forks are exempt and keep the rule
+  off: a fork's `CODEOWNERS` is its upstream's (20 of the 65 public forks carried one on 2026-12-17), and
+  requiring it would make upstream people the only approvers that count. Until a repository has a
+  `CODEOWNERS` file the rule requires nothing beyond the approval itself, which is why the audit also
+  checks the file on every public repository of our own (forks are skipped: theirs is their upstream's):
+  `GET /repos/{owner}/{repo}/codeowners/errors` answering 404 is `codeowners=missing`, a 200 that lists
+  errors is `codeowners=invalid`, and a failed read is `codeowners=unknown`; the summary counts them
+  (`CODEOWNERS: N present, N missing, N invalid, N unknown`). That check is audit-only: no phase writes
+  the file, which each repository gets through a pull request of its own.
 
   **The ruleset requires the CI gate**: the `gate` job the shared CI workflows of
   [`pipelines`](https://github.com/rios0rios0/pipelines) run after every other CI job, which fails when any of

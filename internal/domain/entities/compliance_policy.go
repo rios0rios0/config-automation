@@ -115,6 +115,22 @@ func DesiredAllowedMergeMethods() []string {
 	return []string{"merge"}
 }
 
+// DesiredCodeOwnerReview is the policy for the ruleset's pull_request
+// rule: an approval counts only from a code owner of the files the pull
+// request changes. With the `* @rios0rios0` CODEOWNERS file every public
+// repository of our own carries (AuditResult.Codeowners), that is the
+// owner's approval and nobody else's, so a collaborator or a bot can never
+// approve a pull request into merging. Without a CODEOWNERS file the rule
+// requires nothing more than the approval itself, which is why the audit
+// reports a missing or broken file (`codeowners=missing`/`invalid`). The
+// owner's admin bypass exempts the owner's own pull requests, which no one
+// else can approve. Phase 4 writes it into the ruleset; it never writes
+// the CODEOWNERS file, which each repository gets through a pull request.
+// Forks are exempt (AuditResult.RequiresCodeOwnerReview): a fork's
+// CODEOWNERS is its upstream's and names upstream people, whose review
+// would then be the only one that counts.
+const DesiredCodeOwnerReview = true
+
 // DesiredRulesetName is the stable name the compliance ruleset must use.
 // Phase 4 creates or updates a ruleset with this exact name so repeated
 // runs are idempotent.

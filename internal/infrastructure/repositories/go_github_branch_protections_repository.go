@@ -211,6 +211,8 @@ func mapRulesetToEntity(rs *github.RepositoryRuleset) entities.Ruleset {
 	entity.AdminBypass = hasAdminBypass(rs.BypassActors)
 	entity.HasNonFastForward = hasNonFastForwardRule(rs.Rules)
 	entity.AllowedMergeMethods = allowedMergeMethods(rs.Rules)
+	entity.RequireCodeOwnerReview = rs.Rules != nil && rs.Rules.PullRequest != nil &&
+		rs.Rules.PullRequest.RequireCodeOwnerReview
 	entity.IncludedRefs = includedRefs(rs.Conditions)
 	entity.RequiredStatusChecks, entity.StrictStatusChecks = requiredStatusChecks(rs.Rules)
 	return entity
@@ -321,16 +323,19 @@ func includeOrEmpty(refs []string) []string {
 // buildRulesetRules assembles the rules the policy carries:
 // `non_fast_forward` (blocks force pushes), `pull_request` (pins the
 // merge methods) and, only when there are checks to require,
-// `required_status_checks` (the CI gate, buildRequiredStatusChecksRule). The pull_request rule's review settings mirror
-// DesiredBranchProtection so the ruleset and classic branch protection
-// state the same review policy instead of stacking two different ones —
-// GitHub applies the strictest of the two, so a mismatch here would
-// silently tighten the effective policy. Last-push approval is the one
-// deliberate tightening: the most recent push must be approved by someone
-// other than its pusher, so a bot that pushes to a pull request (a refresh,
-// a version bump) can never be the approval that lets it merge. The audit
-// does not check it (Ruleset.IsCompliant), so a ruleset written before it
-// picks it up only when phase 4 next rewrites that ruleset.
+// `required_status_checks` (the CI gate, buildRequiredStatusChecksRule).
+// The pull_request rule's review settings mirror DesiredBranchProtection
+// so the ruleset and classic branch protection state the same review
+// policy instead of stacking two different ones — GitHub applies the
+// strictest of the two, so a mismatch here would silently tighten the
+// effective policy. Two deliberate tightenings stand beyond it. Last-push
+// approval: the most recent push must be approved by someone other than
+// its pusher, so a bot that pushes to a pull request (a refresh, a version
+// bump) can never be the approval that lets it merge; the audit does not
+// check it (Ruleset.IsCompliant), so a ruleset written before it picks it
+// up only when phase 4 next rewrites that ruleset. Code-owner review
+// (entities.DesiredCodeOwnerReview): an approval counts only from a code
+// owner, which the audit does check.
 func buildRulesetRules(ruleset entities.Ruleset) *github.RepositoryRulesetRules {
 	rules := &github.RepositoryRulesetRules{}
 	if ruleset.HasNonFastForward {
@@ -344,7 +349,7 @@ func buildRulesetRules(ruleset entities.Ruleset) *github.RepositoryRulesetRules 
 		rules.PullRequest = &github.PullRequestRuleParameters{
 			AllowedMergeMethods:            methods,
 			DismissStaleReviewsOnPush:      true,
-			RequireCodeOwnerReview:         false,
+			RequireCodeOwnerReview:         ruleset.RequireCodeOwnerReview,
 			RequireLastPushApproval:        true,
 			RequiredApprovingReviewCount:   entities.DesiredReviewCount,
 			RequiredReviewThreadResolution: true,

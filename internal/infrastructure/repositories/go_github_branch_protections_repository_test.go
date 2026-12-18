@@ -63,7 +63,7 @@ func TestGoGithubBranchProtectionsRepositoryCreateRuleset(t *testing.T) {
 			context.Background(),
 			"rios0rios0",
 			"example",
-			commands.DesiredRuleset("main", nil),
+			commands.DesiredRuleset("main", nil, true),
 		)
 
 		// then
@@ -94,7 +94,7 @@ func TestGoGithubBranchProtectionsRepositoryCreateRuleset(t *testing.T) {
 			context.Background(),
 			"rios0rios0",
 			"example",
-			commands.DesiredRuleset("main", nil),
+			commands.DesiredRuleset("main", nil, true),
 		)
 
 		// then
@@ -112,6 +112,36 @@ func TestGoGithubBranchProtectionsRepositoryCreateRuleset(t *testing.T) {
 		assert.InDelta(t, float64(entities.DesiredReviewCount), params["required_approving_review_count"], 0)
 	})
 
+	t.Run("should require a code owner's review", func(t *testing.T) {
+		t.Parallel()
+		// given — with `* @rios0rios0` in CODEOWNERS, only the owner's
+		// approval counts, never a collaborator's or a bot's.
+		var captured []byte
+		client := newCapturingClient(t, &captured, http.MethodPost, "/api/v3/repos/rios0rios0/example/rulesets")
+		repository := infra.NewGoGithubBranchProtectionsRepository(client)
+
+		// when
+		err := repository.CreateRuleset(
+			context.Background(),
+			"rios0rios0",
+			"example",
+			commands.DesiredRuleset("main", nil, true),
+		)
+
+		// then
+		require.NoError(t, err)
+
+		var body map[string]any
+		require.NoError(t, json.Unmarshal(captured, &body))
+		rules, ok := body["rules"].([]any)
+		require.True(t, ok)
+
+		pullRequest := findRule(t, rules, "pull_request")
+		params, ok := pullRequest["parameters"].(map[string]any)
+		require.True(t, ok, "pull_request rule must carry parameters")
+		assert.Equal(t, true, params["require_code_owner_review"])
+	})
+
 	t.Run("should keep the non_fast_forward rule alongside it", func(t *testing.T) {
 		t.Parallel()
 		// given — non_fast_forward blocks force pushes and is a separate
@@ -125,7 +155,7 @@ func TestGoGithubBranchProtectionsRepositoryCreateRuleset(t *testing.T) {
 			context.Background(),
 			"rios0rios0",
 			"example",
-			commands.DesiredRuleset("main", nil),
+			commands.DesiredRuleset("main", nil, true),
 		)
 
 		// then
@@ -151,7 +181,7 @@ func TestGoGithubBranchProtectionsRepositoryCreateRuleset(t *testing.T) {
 			context.Background(),
 			"rios0rios0",
 			"example",
-			commands.DesiredRuleset("main", nil),
+			commands.DesiredRuleset("main", nil, true),
 		)
 
 		// then
@@ -191,7 +221,7 @@ func TestGoGithubBranchProtectionsRepositoryCreateRuleset(t *testing.T) {
 			context.Background(),
 			"rios0rios0",
 			"example",
-			commands.DesiredRuleset("master", nil),
+			commands.DesiredRuleset("master", nil, true),
 		)
 
 		// then
@@ -214,7 +244,7 @@ func TestGoGithubBranchProtectionsRepositoryCreateRuleset(t *testing.T) {
 		client := newCapturingClient(t, &captured, http.MethodPost, "/api/v3/repos/rios0rios0/example/rulesets")
 		repository := infra.NewGoGithubBranchProtectionsRepository(client)
 
-		ruleset := commands.DesiredRuleset("main", nil)
+		ruleset := commands.DesiredRuleset("main", nil, true)
 		ruleset.AllowedMergeMethods = nil
 
 		// when
@@ -270,6 +300,18 @@ const realRulesetResponse = `{
   ]
 }`
 
+// codeOwnerRulesetResponse is realRulesetResponse once phase 4 rewrote it
+// with code-owner review (entities.DesiredCodeOwnerReview), the one field
+// the live capture predates.
+func codeOwnerRulesetResponse() string {
+	return strings.Replace(
+		realRulesetResponse,
+		`"require_code_owner_review": false`,
+		`"require_code_owner_review": true`,
+		1,
+	)
+}
+
 func TestGoGithubBranchProtectionsRepositoryFindRulesetByName(t *testing.T) {
 	t.Parallel()
 
@@ -289,7 +331,25 @@ func TestGoGithubBranchProtectionsRepositoryFindRulesetByName(t *testing.T) {
 		assert.True(t, ruleset.HasNonFastForward)
 		assert.Equal(t, []string{"refs/heads/main"}, ruleset.IncludedRefs)
 		assert.True(t, ruleset.AdminBypass)
+		assert.False(t, ruleset.RequireCodeOwnerReview, "the capture predates code-owner review")
 		assert.True(t, ruleset.IsCompliant("main"), "a ruleset created by DesiredRuleset must audit as compliant")
+	})
+
+	t.Run("should read code-owner review back once phase 4 rewrote the ruleset", func(t *testing.T) {
+		t.Parallel()
+		// given
+		repository := infra.NewGoGithubBranchProtectionsRepository(
+			newRulesetDetailServer(t, codeOwnerRulesetResponse()))
+
+		// when
+		ruleset, err := repository.FindRulesetByName(
+			context.Background(), "rios0rios0", "config-automation", entities.DesiredRulesetName)
+
+		// then
+		require.NoError(t, err)
+		require.NotNil(t, ruleset)
+		assert.True(t, ruleset.RequireCodeOwnerReview)
+		assert.True(t, ruleset.IsCompliant("main"), "a ruleset written by DesiredRuleset must audit as compliant")
 	})
 
 	t.Run("should read the include list verbatim when it uses the default-branch pattern", func(t *testing.T) {
@@ -298,7 +358,7 @@ func TestGoGithubBranchProtectionsRepositoryFindRulesetByName(t *testing.T) {
 		// adapter cannot judge the target (it does not know the default
 		// branch), so it must hand the list over untouched.
 		detail := strings.Replace(
-			realRulesetResponse,
+			codeOwnerRulesetResponse(),
 			`"include": ["refs/heads/main"]`,
 			`"include": ["~DEFAULT_BRANCH"]`,
 			1,
@@ -357,7 +417,7 @@ func TestGoGithubBranchProtectionsRepositoryUpdateRuleset(t *testing.T) {
 
 		// when
 		err := repository.UpdateRuleset(
-			context.Background(), "rios0rios0", "example", 4242, commands.DesiredRuleset("main", nil))
+			context.Background(), "rios0rios0", "example", 4242, commands.DesiredRuleset("main", nil, true))
 
 		// then
 		require.NoError(t, err)
@@ -385,7 +445,7 @@ func TestGoGithubBranchProtectionsRepositoryUpdateRuleset(t *testing.T) {
 
 		// when
 		err := repository.UpdateRuleset(
-			context.Background(), "rios0rios0", "example", 4242, commands.DesiredRuleset("main", nil))
+			context.Background(), "rios0rios0", "example", 4242, commands.DesiredRuleset("main", nil, true))
 
 		// then
 		require.NoError(t, err)
@@ -509,7 +569,7 @@ func TestGoGithubBranchProtectionsRepositoryRequiredStatusChecks(t *testing.T) {
 
 		// when
 		err := repository.UpdateRuleset(context.Background(), "rios0rios0", "example", 4242,
-			commands.DesiredRuleset("main", []entities.RequiredStatusCheck{gate}))
+			commands.DesiredRuleset("main", []entities.RequiredStatusCheck{gate}, true))
 
 		// then
 		require.NoError(t, err)
@@ -543,7 +603,7 @@ func TestGoGithubBranchProtectionsRepositoryRequiredStatusChecks(t *testing.T) {
 			context.Background(),
 			"rios0rios0",
 			"example",
-			commands.DesiredRuleset("main", nil),
+			commands.DesiredRuleset("main", nil, true),
 		)
 
 		// then
@@ -565,7 +625,7 @@ func TestGoGithubBranchProtectionsRepositoryRequiredStatusChecks(t *testing.T) {
 		t.Parallel()
 		// given
 		detail := strings.Replace(
-			realRulesetResponse,
+			codeOwnerRulesetResponse(),
 			`{"type": "non_fast_forward"}`,
 			`{"type": "non_fast_forward"}, `+capturedRequiredStatusChecksRule,
 			1,

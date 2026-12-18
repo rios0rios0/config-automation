@@ -29,6 +29,7 @@ func auditOne(
 		doubles.NewInMemorySecuritySettingsRepository(),
 		protectionRepo,
 		checkRunsRepo,
+		doubles.NewInMemoryCodeownersRepository(),
 	)
 	var received []entities.AuditResult
 	command.Execute(
