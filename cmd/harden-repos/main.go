@@ -131,7 +131,7 @@ func main() {
 	case phase == phaseApplyProtection:
 		runPhase4(ctx, set, owners, repoFilter)
 	case phase == phaseReport:
-		runPhase5(ctx, set, owners)
+		runPhase5(ctx, set, owners, repoFilter)
 	default:
 		logger.Error("must specify --phase 1..5, --list-json, --sonar-policy, or --dry-run")
 		flag.Usage()
@@ -271,8 +271,10 @@ func runListJSON(ctx context.Context, set commandSet, owners []string) {
 }
 
 // runPhase1 audits every repo of every owner, prints the table, and
-// writes the before snapshot. When --fail-on-noncompliant is set,
-// non-zero exit on any issue.
+// writes the before snapshot, the only phase that does: phases 2-4 and the
+// dry run audit again but leave it alone, so phase 5 always diffs against
+// what phase 1 saw. When --fail-on-noncompliant is set, non-zero exit on
+// any issue.
 func runPhase1(ctx context.Context, set commandSet, owners []string, repoFilter string, failOnNonCompliant bool) {
 	audits := flattenAudits(executeAuditPerOwner(ctx, set, owners, repoFilter))
 	printAuditTable(audits)
@@ -288,7 +290,8 @@ func runPhase1(ctx context.Context, set commandSet, owners []string, repoFilter 
 
 func runPhase2(ctx context.Context, set commandSet, owners []string, repoFilter string) {
 	grouped := executeAuditPerOwner(ctx, set, owners, repoFilter)
-	saveSnapshot(flattenAudits(grouped), auditBeforePath())
+	auditFailed := reportAuditFailures("phase 2", grouped)
+	applyFailed := 0
 
 	for _, group := range grouped {
 		set.ApplyRepo.Execute(ctx, commands.ApplyRepositorySettingsInput{
@@ -315,9 +318,11 @@ func runPhase2(ctx context.Context, set commandSet, owners []string, repoFilter 
 					fieldOwner: group.Owner,
 					fieldRepo:  name,
 				}).Error("phase 2 error")
+				applyFailed++
 			},
 		})
 	}
+	exitIfIncomplete("phase 2", auditFailed, applyFailed)
 }
 
 // runPhase3 mirrors runPhase4's shape but dispatches a different
@@ -325,7 +330,8 @@ func runPhase2(ctx context.Context, set commandSet, owners []string, repoFilter 
 // generic body.
 func runPhase3(ctx context.Context, set commandSet, owners []string, repoFilter string) {
 	grouped := executeAuditPerOwner(ctx, set, owners, repoFilter)
-	saveSnapshot(flattenAudits(grouped), auditBeforePath())
+	auditFailed := reportAuditFailures("phase 3", grouped)
+	applyFailed := 0
 
 	for _, group := range grouped {
 		set.ApplySecurity.Execute(ctx, commands.ApplySecuritySettingsInput{
@@ -361,9 +367,11 @@ func runPhase3(ctx context.Context, set commandSet, owners []string, repoFilter 
 					fieldOwner: group.Owner,
 					fieldRepo:  name,
 				}).Error("phase 3 error")
+				applyFailed++
 			},
 		})
 	}
+	exitIfIncomplete("phase 3", auditFailed, applyFailed)
 }
 
 // runPhase4 mirrors runPhase3's shape but dispatches a different
@@ -371,7 +379,8 @@ func runPhase3(ctx context.Context, set commandSet, owners []string, repoFilter 
 // generic body.
 func runPhase4(ctx context.Context, set commandSet, owners []string, repoFilter string) {
 	grouped := executeAuditPerOwner(ctx, set, owners, repoFilter)
-	saveSnapshot(flattenAudits(grouped), auditBeforePath())
+	auditFailed := reportAuditFailures("phase 4", grouped)
+	applyFailed := 0
 
 	for _, group := range grouped {
 		set.ApplyProtection.Execute(ctx, commands.ApplyBranchProtectionInput{
@@ -405,18 +414,25 @@ func runPhase4(ctx context.Context, set commandSet, owners []string, repoFilter 
 					fieldOwner: group.Owner,
 					fieldRepo:  name,
 				}).Error("phase 4 error")
+				applyFailed++
 			},
 		})
 	}
+	exitIfIncomplete("phase 4", auditFailed, applyFailed)
 }
 
-func runPhase5(ctx context.Context, set commandSet, owners []string) {
+func runPhase5(ctx context.Context, set commandSet, owners []string, repoFilter string) {
 	before, err := loadSnapshot(auditBeforePath())
 	if err != nil {
 		logger.WithError(err).Fatal("loading before snapshot; run --phase 1 first")
 	}
-	after := flattenAudits(executeAuditPerOwner(ctx, set, owners, ""))
+	grouped := executeAuditPerOwner(ctx, set, owners, repoFilter)
+	after := flattenAudits(grouped)
 	saveSnapshot(after, auditAfterPath())
+	auditFailed := reportAuditFailures("phase 5", grouped)
+	for _, name := range missingFromSnapshot(before, after) {
+		logger.WithField(fieldRepo, name).Warn("not in the before snapshot, so not diffed; run --phase 1 first")
+	}
 
 	set.Report.Execute(commands.ReportComplianceChangesInput{
 		Before: before,
@@ -434,11 +450,40 @@ func runPhase5(ctx context.Context, set commandSet, owners []string) {
 			logger.WithField("repos_changed", reposChanged).Info("phase 5 complete")
 		},
 	})
+	exitIfIncomplete("phase 5", auditFailed, 0)
 }
 
+// runDryRun audits and previews phases 2-4 without mutating anything. It
+// writes its audit to its own file, never the before snapshot, logs every
+// repository it could not audit and every error and skip a phase met, and
+// exits 1 when any repository went unread or any phase failed: on 2026-12-18 a
+// preview whose audit ran out of API quota listed 7 of 56 drifted rulesets and
+// exited 0, which read as a complete plan.
 func runDryRun(ctx context.Context, set commandSet, owners []string, repoFilter string) {
 	grouped := executeAuditPerOwner(ctx, set, owners, repoFilter)
-	saveSnapshot(flattenAudits(grouped), auditBeforePath())
+	saveSnapshot(flattenAudits(grouped), auditDryRunPath())
+	auditFailed := reportAuditFailures("dry run", grouped)
+	previewed, applyFailed := 0, 0
+	onError := func(owner string, phase int) func(string, error) {
+		return func(name string, err error) {
+			applyFailed++
+			logger.WithError(err).WithFields(logger.Fields{
+				fieldOwner: owner,
+				fieldRepo:  name,
+				fieldPhase: phase,
+			}).Error("dry run error")
+		}
+	}
+	onSkip := func(owner string, phase int) func(string, string) {
+		return func(name, reason string) {
+			logger.WithFields(logger.Fields{
+				fieldOwner:  owner,
+				fieldRepo:   name,
+				fieldPhase:  phase,
+				fieldReason: reason,
+			}).Info("skipped")
+		}
+	}
 
 	for _, group := range grouped {
 		set.ApplyRepo.Execute(ctx, commands.ApplyRepositorySettingsInput{
@@ -447,6 +492,7 @@ func runDryRun(ctx context.Context, set commandSet, owners []string, repoFilter 
 			DryRun: true,
 		}, commands.ApplyRepositorySettingsListeners{
 			OnChange: func(change commands.ApplyRepositorySettingsChange) {
+				previewed++
 				logger.WithFields(logger.Fields{
 					fieldOwner:  group.Owner,
 					fieldRepo:   change.RepositoryName,
@@ -455,7 +501,7 @@ func runDryRun(ctx context.Context, set commandSet, owners []string, repoFilter 
 				}).Info("would apply")
 			},
 			OnSuccess: func(_, _ int) {},
-			OnError:   func(_ string, _ error) {},
+			OnError:   onError(group.Owner, phaseApplyRepo),
 		})
 
 		set.ApplySecurity.Execute(ctx, commands.ApplySecuritySettingsInput{
@@ -464,6 +510,7 @@ func runDryRun(ctx context.Context, set commandSet, owners []string, repoFilter 
 			DryRun: true,
 		}, commands.ApplySecuritySettingsListeners{
 			OnChange: func(change commands.ApplySecuritySettingsChange) {
+				previewed++
 				logger.WithFields(logger.Fields{
 					fieldOwner:  group.Owner,
 					fieldRepo:   change.RepositoryName,
@@ -471,8 +518,9 @@ func runDryRun(ctx context.Context, set commandSet, owners []string, repoFilter 
 					fieldAction: change.Action,
 				}).Info("would apply")
 			},
+			OnSkip:    onSkip(group.Owner, phaseApplySecurity),
 			OnSuccess: func(_, _, _, _ int) {},
-			OnError:   func(_ string, _ error) {},
+			OnError:   onError(group.Owner, phaseApplySecurity),
 		})
 
 		set.ApplyProtection.Execute(ctx, commands.ApplyBranchProtectionInput{
@@ -481,6 +529,7 @@ func runDryRun(ctx context.Context, set commandSet, owners []string, repoFilter 
 			DryRun: true,
 		}, commands.ApplyBranchProtectionListeners{
 			OnChange: func(change commands.ApplyBranchProtectionChange) {
+				previewed++
 				logger.WithFields(logger.Fields{
 					fieldOwner:  group.Owner,
 					fieldRepo:   change.RepositoryName,
@@ -488,10 +537,18 @@ func runDryRun(ctx context.Context, set commandSet, owners []string, repoFilter 
 					fieldAction: change.Action,
 				}).Info("would apply")
 			},
+			OnSkip:    onSkip(group.Owner, phaseApplyProtection),
 			OnSuccess: func(_, _ int) {},
-			OnError:   func(_ string, _ error) {},
+			OnError:   onError(group.Owner, phaseApplyProtection),
 		})
 	}
+
+	logger.WithFields(logger.Fields{
+		"would_apply":  previewed,
+		"audit_failed": auditFailed,
+		"apply_failed": applyFailed,
+	}).Info("dry run complete")
+	exitIfIncomplete("dry run", auditFailed, applyFailed)
 }
 
 // executeAuditPerOwner audits every owner in turn and keeps the results
@@ -796,6 +853,74 @@ func auditBeforePath() string {
 
 func auditAfterPath() string {
 	return filepath.Join(os.TempDir(), "gh_hardening_audit_after.json")
+}
+
+// auditDryRunPath is where --dry-run writes the audit it previewed from. It is
+// never the before snapshot: only phase 1 writes that, so a preview whose audit
+// ran out of API quota halfway cannot replace the baseline phase 5 diffs against.
+func auditDryRunPath() string {
+	return filepath.Join(os.TempDir(), "gh_hardening_audit_dry_run.json")
+}
+
+// auditFailures returns, in owner order, the audits that could not be
+// completed. Phases 2-4 leave such a repository unchanged and the dry run
+// previews nothing for it, so a run that met one is incomplete.
+func auditFailures(grouped []ownerAudits) []entities.AuditResult {
+	failed := make([]entities.AuditResult, 0)
+	for _, group := range grouped {
+		for _, audit := range group.Audits {
+			if audit.AuditError != "" {
+				failed = append(failed, audit)
+			}
+		}
+	}
+	return failed
+}
+
+// reportAuditFailures logs every audit that could not be completed, naming the
+// run, and returns how many there were.
+func reportAuditFailures(run string, grouped []ownerAudits) int {
+	failed := auditFailures(grouped)
+	for _, audit := range failed {
+		logger.WithFields(logger.Fields{
+			fieldRepo: audit.Repository.QualifiedName(),
+			"run":     run,
+			"error":   audit.AuditError,
+		}).Error("could not audit; left unchanged")
+	}
+	return len(failed)
+}
+
+// missingFromSnapshot returns the `owner/name` of every repository audited now
+// that the before snapshot does not hold, which phase 5 therefore cannot diff.
+func missingFromSnapshot(before, after []entities.AuditResult) []string {
+	known := make(map[string]struct{}, len(before))
+	for _, audit := range before {
+		known[audit.Repository.QualifiedName()] = struct{}{}
+	}
+	missing := make([]string, 0)
+	for _, audit := range after {
+		name := audit.Repository.QualifiedName()
+		if _, ok := known[name]; !ok {
+			missing = append(missing, name)
+		}
+	}
+	return missing
+}
+
+// exitIfIncomplete ends the run with exit status 1, once everything else has
+// run, when any repository could not be audited or any change failed, so a run
+// cut short by a rate limit or an outage never exits as if it were whole.
+func exitIfIncomplete(run string, auditFailed, applyFailed int) {
+	if auditFailed == 0 && applyFailed == 0 {
+		return
+	}
+	logger.WithFields(logger.Fields{
+		"run":          run,
+		"audit_failed": auditFailed,
+		"apply_failed": applyFailed,
+	}).Error("run incomplete")
+	os.Exit(1)
 }
 
 func saveSnapshot(audits []entities.AuditResult, path string) {

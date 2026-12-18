@@ -549,7 +549,7 @@ config-automation/
 
 The CLI follows the 5-phase compliance model:
 
-- **Phase 1** (`--phase 1`) — read-only audit; writes `${TMPDIR:-/tmp}/gh_hardening_audit_before.json`; with `--fail-on-noncompliant` exits non-zero when any repo drifts.
+- **Phase 1** (`--phase 1`) — read-only audit; writes `${TMPDIR:-/tmp}/gh_hardening_audit_before.json`, the only phase that does; with `--fail-on-noncompliant` exits non-zero when any repo drifts.
 - **Phase 2** (`--phase 2`) — applies repo settings (merge flags, `delete_branch_on_merge`, wiki/projects).
 
   The merge flags encode a **semi-linear history**: `allow_merge_commit` and `allow_rebase_merge` on,
@@ -628,8 +628,16 @@ The CLI follows the 5-phase compliance model:
   without a gate check yet, N unreadable`). Forks and private repositories are not checked. The admin bypass
   covers this rule too, so the owner can still merge without the gate; every other account, the bot included,
   waits for it, and the auto-merge marker marks a repository's pull requests only once it is required.
-- **Phase 5** (`--phase 5`) — re-audits and diffs against the phase-1 snapshot.
-- **`--dry-run`** — runs phases 1-4 with no side effects; prints "would apply" for every mutation.
+- **Phase 5** (`--phase 5`) — re-audits and diffs against the phase-1 snapshot; with `--repo`, that one
+  repository alone. A repository the snapshot does not hold is named and not diffed.
+- **`--dry-run`** — runs phases 1-4 with no side effects; prints "would apply" for every mutation and
+  "dry run complete" with the counts. It saves its audit as `${TMPDIR:-/tmp}/gh_hardening_audit_dry_run.json`,
+  never the phase-1 snapshot.
+- **A run that could not read everything fails.** Phases 2-5 and `--dry-run` log each repository whose audit
+  failed (`could not audit; left unchanged`: a rate limit, a timeout), leave it unchanged, finish the rest
+  and exit 1 (`run incomplete`). The dry run also logs every error and skip its phases meet. One full audit
+  costs about 1,000 REST calls of the token's 5,000 an hour, and every phase audits again, so check
+  `gh api rate_limit` before running several in a row.
 
 Outside the phase model, `--sonar-policy` enforces the SonarQube Cloud half of the fleet policy.
 It walks every project of `$SONAR_ORGANIZATION` (default `rios0rios0`) and, per project, adds the

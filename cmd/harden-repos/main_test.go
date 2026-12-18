@@ -1,6 +1,7 @@
 package main
 
 import (
+	"path/filepath"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -230,5 +231,115 @@ func TestCodeownersSummaryLine(t *testing.T) {
 
 		// then
 		assert.Equal(t, "CODEOWNERS: 1 present, 2 missing, 1 invalid, 1 unknown", line)
+	})
+}
+
+func failedAuditFor(owner, name string) entities.AuditResult {
+	return builders.NewAuditResultBuilder().
+		WithRepository(builders.NewRepositoryBuilder().WithOwner(owner).WithName(name).Build()).
+		WithAuditError("403 API rate limit exceeded").
+		Build()
+}
+
+func TestAuditFailures(t *testing.T) {
+	t.Parallel()
+
+	t.Run("should return every audit that failed in owner order when some audits failed", func(t *testing.T) {
+		t.Parallel()
+		// given
+		grouped := []ownerAudits{
+			{Owner: "rios0rios0", Audits: []entities.AuditResult{
+				auditFor("rios0rios0", "autobump"),
+				failedAuditFor("rios0rios0", "guide"),
+			}},
+			{Owner: "prefy", Audits: []entities.AuditResult{
+				failedAuditFor("prefy", "frontend"),
+				auditFor("prefy", "backend"),
+			}},
+		}
+
+		// when
+		failed := auditFailures(grouped)
+
+		// then
+		assert.Equal(t, []string{"rios0rios0/guide", "prefy/frontend"}, qualifiedNames(failed))
+	})
+
+	t.Run("should return an empty slice when every audit completed", func(t *testing.T) {
+		t.Parallel()
+		// given
+		grouped := []ownerAudits{
+			{Owner: "rios0rios0", Audits: []entities.AuditResult{auditFor("rios0rios0", "autobump")}},
+		}
+
+		// when
+		failed := auditFailures(grouped)
+
+		// then
+		assert.Empty(t, failed)
+	})
+}
+
+func TestMissingFromSnapshot(t *testing.T) {
+	t.Parallel()
+
+	t.Run("should name every repository the snapshot does not hold when phase 1 audited fewer", func(t *testing.T) {
+		t.Parallel()
+		// given
+		before := []entities.AuditResult{auditFor("rios0rios0", "autobump")}
+		after := []entities.AuditResult{auditFor("rios0rios0", "autobump"), auditFor("rios0rios0", "guide")}
+
+		// when
+		missing := missingFromSnapshot(before, after)
+
+		// then
+		assert.Equal(t, []string{"rios0rios0/guide"}, missing)
+	})
+
+	t.Run(
+		"should treat the same name under another owner as missing when only one owner was snapshotted",
+		func(t *testing.T) {
+			t.Parallel()
+			// given
+			before := []entities.AuditResult{auditFor("medhub-life", "frontend")}
+			after := []entities.AuditResult{auditFor("prefy", "frontend")}
+
+			// when
+			missing := missingFromSnapshot(before, after)
+
+			// then
+			assert.Equal(t, []string{"prefy/frontend"}, missing)
+		},
+	)
+
+	t.Run("should return an empty slice when the snapshot holds every repository audited now", func(t *testing.T) {
+		t.Parallel()
+		// given
+		before := []entities.AuditResult{auditFor("rios0rios0", "autobump"), auditFor("rios0rios0", "guide")}
+		after := []entities.AuditResult{auditFor("rios0rios0", "guide")}
+
+		// when
+		missing := missingFromSnapshot(before, after)
+
+		// then
+		assert.Empty(t, missing)
+	})
+}
+
+func TestAuditDryRunPath(t *testing.T) {
+	t.Parallel()
+
+	t.Run("should never name the before or after snapshot when the dry run saves its audit", func(t *testing.T) {
+		t.Parallel()
+		// given
+		before, after := auditBeforePath(), auditAfterPath()
+
+		// when
+		dryRun := auditDryRunPath()
+
+		// then
+		assert.NotEqual(t, before, dryRun)
+		assert.NotEqual(t, after, dryRun)
+		assert.Equal(t, filepath.Dir(before), filepath.Dir(dryRun))
 	})
 }
