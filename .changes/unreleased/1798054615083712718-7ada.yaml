@@ -1,0 +1,3 @@
+kind: 'Added'
+body: 'added an audit-only code scanning check to `harden-repos` for public repositories of our own: a tool whose results a branch rule requires, whichever ruleset holds the rule, and that left none on the default branch is reported as `code_scanning=<tool>:missing`, or as `code_scanning=<tool>:failed` when every recent analysis failed, with the ways to fix it, since GitHub holds every pull request there until the tool has scanned; a scan that cannot be read, as when the audit token lacks `Code scanning alerts: read`, is counted as unreadable in the summary and never fails the audit'
+time: '2026-12-23T19:36:55.083540299Z'

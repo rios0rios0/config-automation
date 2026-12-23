@@ -29,6 +29,7 @@ func auditCodeowners(
 		protectionRepo,
 		doubles.NewInMemoryCheckRunsRepository(),
 		codeownersRepo,
+		doubles.NewInMemoryCodeScanningRepository(),
 	)
 	var received []entities.AuditResult
 	command.Execute(

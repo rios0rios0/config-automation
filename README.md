@@ -14,7 +14,7 @@ The CLI takes its owners from the `HARDEN_OWNER` environment variable, a comma-s
 
 ## Features
 
-- **Repo compliance audit** — daily cron that fails CI if any repo in any configured owner drifts from the hardening policy (Dependabot, secret scanning, push protection, immutable releases, branch protection, `main-protection` ruleset with code-owner review and the CI gate as a required check, a valid `CODEOWNERS` file, merge settings, wiki/projects flags, and GitHub Actions disabled on forks).
+- **Repo compliance audit** — daily cron that fails CI if any repo in any configured owner drifts from the hardening policy (Dependabot, secret scanning, push protection, immutable releases, branch protection, `main-protection` ruleset with code-owner review and the CI gate as a required check, a valid `CODEOWNERS` file, a scan by every code scanning tool a branch rule requires, merge settings, wiki/projects flags, and GitHub Actions disabled on forks).
 - **Config and docs refresh** — weekly matrix job that runs Claude Code prompt-audit and refresh against eligible non-fork, non-archived, non-disabled repos, updates the in-scope configuration and documentation files only when they've drifted, records the change using the repository's changelog convention, and opens a single PR per repo. `AGENTS.md` is each repository's instruction file, with a one-line `CLAUDE.md` importing it; the refresh moves legacy `CLAUDE.md` guidance into that layout, then audits and refines `AGENTS.md` alongside existing skills and references, agents, custom commands, README, and CONTRIBUTING. It also keeps the [shared ignore rules](#shared-ignore-rules) of [`pipelines`](https://github.com/rios0rios0/pipelines) in each repository's `.gitignore`. Exact paths are discovered separately for each repository. The whole refresh is the `refresh-docs` Go CLI, so the same code runs on GitHub (this repository's workflow) and on Azure DevOps (a [jobs template](#running-on-azure-devops) another organization pins).
 - **Sonar analysis policy** — daily job that applies the fleet's SonarQube Cloud analysis policy to every project of the `rios0rios0` organization: it adds the `sonar.issue.ignore.multicriteria` pairs the fleet needs and triages the findings those rules already raised. Today the policy silences `githubactions:S7637` ("use a full commit SHA") on YAML, because every repository calls the shared CI as `uses: rios0rios0/pipelines/.github/workflows/<name>.yaml@main` and that floating reference is deliberate.
 - **Release reconciliation** — weekly job that diffs every repo's released `CHANGELOG.md` versions against its git tags and re-pushes a missing tag at its bump commit, re-triggering the [`pipelines`](https://github.com/rios0rios0/pipelines) tag-push delivery path to recover a "bumped but never released" gap (a bump whose `main` run failed the quality gate). It pushes only a version above the repository's highest SemVer tag, because a tag push deploys: a lower version is a bump a later release superseded, and is skipped and logged. Delegates detection to the single-sourced pipelines primitive and reuses the same per-owner refresh PATs — no new secret required.
@@ -67,6 +67,10 @@ owner's repositories, lasting 366 days or less, and read-only:
   the immutable releases setting (`GET /repos/{owner}/{repo}/immutable-releases`); changing either
   is phase 3, which — like every other apply phase — only runs locally and needs
   `Administration: write`.
+- `Code scanning alerts: read`, for the code scanning check: a repository's analyses
+  (`GET /repos/{owner}/{repo}/code-scanning/analyses`), which GitHub refuses without it even on a
+  public repository. Only `rios0rios0`'s token needs it: the check covers public repositories, and
+  `medhub-life` and `prefy` have none.
 - `Contents: read` and `Pull requests: read`, for the default-branch audit: the default branch's
   history, and the pull requests merged into it.
 
@@ -79,6 +83,11 @@ CODEOWNERS check (`GET /repos/{owner}/{repo}/codeowners/errors`) answer an anony
 public repository, the only kind they cover, so they should need no permission of their own. That
 was checked without a token, not with the audit token itself: the first scheduled audit must show
 `0 unreadable` on its `CI gate:` line and `0 unknown` on its `CODEOWNERS:` line.
+
+Whether the audit token holds `Code scanning alerts: read` was not checked either, since a token's
+permissions cannot be read from outside. Without it the audit does not fail: its `Code scanning:`
+line counts every required scan as `unreadable` and names the permission. The first scheduled audit
+must show `0 unreadable` there too: a scan counted there is one the check could not judge.
 
 While an owner's `AUDIT_*` secret is unset, the audit falls back to that owner's bot token, which
 then needs these reads too.
@@ -531,7 +540,7 @@ config-automation/
 │   ├── domain/
 │   │   ├── commands/               # harden-repos phases; refresh discovery, batch, scope and layout
 │   │   ├── entities/               # Repository, AuditResult, RefreshTarget, RefreshScope, the refresh prompt, etc.
-│   │   └── repositories/           # ports: repos, security, branch protection, Sonar, git, agent, pull requests
+│   │   └── repositories/           # ports: repos, security, branch protection, code scanning, Sonar, git, agent, pull requests
 │   └── infrastructure/
 │       └── repositories/           # go-github, gitforge, SonarQube Cloud, git, and Claude Code adapters
 ├── test/
@@ -551,6 +560,27 @@ config-automation/
 The CLI follows the 5-phase compliance model:
 
 - **Phase 1** (`--phase 1`) — read-only audit; writes `${TMPDIR:-/tmp}/gh_hardening_audit_before.json`, the only phase that does; with `--fail-on-noncompliant` exits non-zero when any repo drifts.
+
+  **Every code scan a branch rule requires must have run.** A rule can require code scanning results
+  from a tool, in any ruleset, and GitHub then holds every pull request at `Waiting for Code Scanning
+  results` until that tool has scanned the default branch too. On 2026-12-23 a ruleset named `main`,
+  which this CLI does not manage, required CodeQL where it had never run, and 32 approved, green
+  version bumps could not merge. So on each public repository of our own the audit reads which tools
+  the rules in force on the default branch require, whichever ruleset holds the rule, and reports
+  each one that left no result there:
+
+  - `code_scanning=CodeQL:missing(…)` when it has no analysis of the branch;
+  - `code_scanning=CodeQL:failed(…)` when every recent analysis of it failed.
+
+  The message lists the ways to fix it: turn on CodeQL default setup, import a pipeline that has a
+  CodeQL job, or drop the rule. The check is audit-only: which of them is right is a person's choice,
+  so no phase does any. What cannot be read is never drift: the summary counts it (`Code scanning: N
+  scanned, N missing, N failed, N not required, N unreadable`) and names it with the reason. Forks,
+  private and archived repositories are not checked.
+
+  The check sees the default branch alone, which leaves two gaps: a tool that scanned it once and was
+  turned off since still counts as scanned, and so does a job that runs only on pushes, although
+  GitHub needs its result on the pull request too.
 - **Phase 2** (`--phase 2`) — applies repo settings (merge flags, `delete_branch_on_merge`, wiki/projects).
 
   The merge flags encode a **semi-linear history**: `allow_merge_commit` and `allow_rebase_merge` on,

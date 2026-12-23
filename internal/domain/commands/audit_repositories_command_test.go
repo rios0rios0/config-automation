@@ -33,6 +33,7 @@ func TestAuditRepositoriesCommand(t *testing.T) {
 			protectionRepo,
 			doubles.NewInMemoryCheckRunsRepository(),
 			doubles.NewInMemoryCodeownersRepository(),
+			doubles.NewInMemoryCodeScanningRepository(),
 		)
 
 		var received []entities.AuditResult
@@ -73,6 +74,7 @@ func TestAuditRepositoriesCommand(t *testing.T) {
 			doubles.NewInMemoryBranchProtectionsRepository(),
 			doubles.NewInMemoryCheckRunsRepository(),
 			doubles.NewInMemoryCodeownersRepository(),
+			doubles.NewInMemoryCodeScanningRepository(),
 		)
 
 		var received []entities.AuditResult
@@ -105,6 +107,7 @@ func TestAuditRepositoriesCommand(t *testing.T) {
 			protectionRepo,
 			doubles.NewInMemoryCheckRunsRepository(),
 			doubles.NewInMemoryCodeownersRepository(),
+			doubles.NewInMemoryCodeScanningRepository(),
 		)
 
 		// when
@@ -132,6 +135,7 @@ func TestAuditRepositoriesCommand(t *testing.T) {
 			doubles.NewInMemoryBranchProtectionsRepository(),
 			doubles.NewInMemoryCheckRunsRepository(),
 			doubles.NewInMemoryCodeownersRepository(),
+			doubles.NewInMemoryCodeScanningRepository(),
 		)
 
 		// when
@@ -161,6 +165,7 @@ func TestAuditRepositoriesCommand(t *testing.T) {
 			doubles.NewInMemoryBranchProtectionsRepository(),
 			doubles.NewInMemoryCheckRunsRepository(),
 			doubles.NewInMemoryCodeownersRepository(),
+			doubles.NewInMemoryCodeScanningRepository(),
 		)
 
 		var received error
@@ -193,6 +198,7 @@ func TestAuditRepositoriesCommand(t *testing.T) {
 			doubles.NewInMemoryBranchProtectionsRepository(),
 			doubles.NewInMemoryCheckRunsRepository(),
 			doubles.NewInMemoryCodeownersRepository(),
+			doubles.NewInMemoryCodeScanningRepository(),
 		)
 
 		var received []entities.AuditResult

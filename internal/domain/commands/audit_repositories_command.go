@@ -18,6 +18,7 @@ type AuditRepositoriesCommand struct {
 	branchProtectionRepo repositories.BranchProtectionsRepository
 	checkRunsRepo        repositories.CheckRunsRepository
 	codeownersRepo       repositories.CodeownersRepository
+	codeScanningRepo     repositories.CodeScanningRepository
 }
 
 // NewAuditRepositoriesCommand is the constructor the composition root calls.
@@ -27,6 +28,7 @@ func NewAuditRepositoriesCommand(
 	branchProtectionRepo repositories.BranchProtectionsRepository,
 	checkRunsRepo repositories.CheckRunsRepository,
 	codeownersRepo repositories.CodeownersRepository,
+	codeScanningRepo repositories.CodeScanningRepository,
 ) *AuditRepositoriesCommand {
 	return &AuditRepositoriesCommand{
 		reposRepo:            reposRepo,
@@ -34,6 +36,7 @@ func NewAuditRepositoriesCommand(
 		branchProtectionRepo: branchProtectionRepo,
 		checkRunsRepo:        checkRunsRepo,
 		codeownersRepo:       codeownersRepo,
+		codeScanningRepo:     codeScanningRepo,
 	}
 }
 
@@ -153,6 +156,7 @@ func (c AuditRepositoriesCommand) auditOne(
 	}
 	c.findGateChecks(ctx, owner, &audit)
 	c.findCodeowners(ctx, owner, &audit)
+	c.findCodeScans(ctx, owner, &audit)
 	return audit
 }
 
@@ -171,6 +175,38 @@ func (c AuditRepositoriesCommand) findCodeowners(ctx context.Context, owner stri
 		return
 	}
 	audit.Codeowners = &codeowners
+}
+
+// findCodeScans reads which code scanning tools the rules in force on the
+// default branch require, only where the audit covers it
+// (AuditResult.CoversCodeScanning), and then what each of them left there, so
+// a repository without such a rule costs no analysis read. A failed read is
+// recorded, in CodeScansError for the rules and as a
+// CodeScanStateUnreadable tool for its analyses, never as an AuditError: a
+// token without the permission fails it on every repository, and phases 2-4
+// would then skip them all. One tool that cannot be read does not keep the
+// others from being read.
+func (c AuditRepositoriesCommand) findCodeScans(ctx context.Context, owner string, audit *entities.AuditResult) {
+	if !audit.CoversCodeScanning() {
+		return
+	}
+	name, branch := audit.Repository.Name, audit.Repository.ProtectedBranch()
+	tools, err := c.codeScanningRepo.FindAllRequiredTools(ctx, owner, name, branch)
+	if err != nil {
+		audit.CodeScansError = err.Error()
+		return
+	}
+	audit.CodeScans = make([]entities.RequiredCodeScan, 0, len(tools))
+	for _, tool := range tools {
+		analyses, findErr := c.codeScanningRepo.FindAllAnalysesByTool(ctx, owner, name, branch, tool)
+		if findErr != nil {
+			audit.CodeScans = append(audit.CodeScans, entities.RequiredCodeScan{
+				Tool: tool, State: entities.CodeScanStateUnreadable, Reason: findErr.Error(),
+			})
+			continue
+		}
+		audit.CodeScans = append(audit.CodeScans, entities.ClassifyCodeScan(tool, analyses))
+	}
 }
 
 // findGateChecks reads the CI gate checks the ruleset must require, only

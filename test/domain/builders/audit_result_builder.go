@@ -48,6 +48,8 @@ func NewAuditResultBuilder() *AuditResultBuilder {
 				RequireCodeOwnerReview: entities.DesiredCodeOwnerReview,
 			},
 			Codeowners: &entities.Codeowners{Present: true, Errors: []string{}},
+			// The rules were read, and none requires code scanning results.
+			CodeScans: []entities.RequiredCodeScan{},
 		},
 	}
 }
@@ -64,6 +66,22 @@ func (b *AuditResultBuilder) WithCodeowners(codeowners entities.Codeowners) *Aud
 func (b *AuditResultBuilder) WithCodeownersError(msg string) *AuditResultBuilder {
 	b.audit.Codeowners = nil
 	b.audit.CodeownersError = msg
+	return b
+}
+
+// WithCodeScans records the code scanning tools the rules in force on the
+// default branch require, each with what it left there.
+func (b *AuditResultBuilder) WithCodeScans(scans ...entities.RequiredCodeScan) *AuditResultBuilder {
+	b.audit.CodeScans = append([]entities.RequiredCodeScan{}, scans...)
+	b.audit.CodeScansError = ""
+	return b
+}
+
+// WithCodeScansError mimics a read of those rules that failed, which leaves
+// CodeScans nil.
+func (b *AuditResultBuilder) WithCodeScansError(msg string) *AuditResultBuilder {
+	b.audit.CodeScans = nil
+	b.audit.CodeScansError = msg
 	return b
 }
 

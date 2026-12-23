@@ -44,6 +44,10 @@ jobs:
       # `Secret scanning alerts`, all read, and nothing it could write with. It is exposed as
       # GH_TOKEN for the Go client's HTTP calls (and the pagination logic in the list endpoint).
       #
+      # The code scanning check needs `Code scanning alerts: read` too, on `rios0rios0`'s token
+      # alone: it covers public repositories, and the organizations have none. Without it the
+      # audit does not fail: its `Code scanning:` line counts every required scan as unreadable.
+      #
       # The token's lifetime must be 366 days or less: `medhub-life` and `prefy` reject
       # longer-lived fine-grained tokens with `403 ... forbids access via a fine-grained
       # personal access tokens if the token's lifetime is greater than 366 days`.
