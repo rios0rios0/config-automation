@@ -1,3 +1,0 @@
-kind: 'Fixed'
-body: 'fixed `harden-repos --dry-run`, which discarded every error, skipped a repository whose audit failed without a word and replaced the phase 1 snapshot: it now logs both, saves its audit to its own file and exits 1 when any repository went unread, and phases 2 to 5 exit 1 on an unread repository too, after finishing the rest'
-time: '2026-12-18T03:54:09.584346577Z'

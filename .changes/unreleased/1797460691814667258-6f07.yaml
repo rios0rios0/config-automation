@@ -1,3 +1,0 @@
-kind: 'Added'
-body: 'added immutable releases to the compliance policy: the audit reports `immutable_releases` on every repository of our own, public or private, and phase 3 turns the setting on with `PUT /repos/{owner}/{repo}/immutable-releases`, so a new repository has it before its first release; forks are not checked, as the release flow of a fork is that of its upstream'
-time: '2026-12-16T22:38:11.814609085Z'
