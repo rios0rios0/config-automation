@@ -234,6 +234,48 @@ func TestCodeownersSummaryLine(t *testing.T) {
 	})
 }
 
+func TestCodeScanningSummaryLines(t *testing.T) {
+	t.Parallel()
+
+	t.Run("should count every code scanning state and name what could not be read", func(t *testing.T) {
+		t.Parallel()
+		// given
+		auditOf := func(name string) *builders.AuditResultBuilder {
+			return builders.NewAuditResultBuilder().
+				WithRepository(builders.NewRepositoryBuilder().WithName(name).Build())
+		}
+		scanned := entities.RequiredCodeScan{Tool: "CodeQL", State: entities.CodeScanStateScanned}
+		missing := entities.RequiredCodeScan{Tool: "CodeQL", State: entities.CodeScanStateMissing}
+		unreadable := entities.RequiredCodeScan{
+			Tool: "Semgrep", State: entities.CodeScanStateUnreadable, Reason: "403 Forbidden",
+		}
+		audits := []entities.AuditResult{
+			auditOf("first").WithCodeScans(scanned).Build(),
+			auditOf("second").WithCodeScans(scanned).Build(),
+			auditOf("blocked").WithCodeScans(missing, unreadable).Build(),
+			auditOf("failing").WithCodeScans(entities.RequiredCodeScan{
+				Tool: "CodeQL", State: entities.CodeScanStateFailed, Reason: "Unknown Error",
+			}).Build(),
+			auditOf("free").WithCodeScans().Build(),
+			auditOf("refused").WithCodeScans(unreadable).Build(),
+			auditOf("dark").WithCodeScansError("502 Bad Gateway").Build(),
+			builders.NewAuditResultBuilder().
+				WithRepository(builders.NewRepositoryBuilder().WithName("private").AsPrivate().Build()).Build(),
+		}
+
+		// when
+		lines := codeScanningSummaryLines(audits)
+
+		// then
+		assert.Equal(t, []string{
+			"Code scanning: 2 scanned, 1 missing, 1 failed, 1 not required, 2 unreadable",
+			"  - rios0rios0/blocked: could not read its Semgrep scans: 403 Forbidden",
+			"  - rios0rios0/refused: could not read its Semgrep scans: 403 Forbidden",
+			"  - rios0rios0/dark: could not read the rules that require a scan: 502 Bad Gateway",
+		}, lines)
+	})
+}
+
 func failedAuditFor(owner, name string) entities.AuditResult {
 	return builders.NewAuditResultBuilder().
 		WithRepository(builders.NewRepositoryBuilder().WithOwner(owner).WithName(name).Build()).

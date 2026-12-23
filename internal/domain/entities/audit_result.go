@@ -47,7 +47,17 @@ type AuditResult struct {
 	// CodeownersError is why Codeowners could not be read; like
 	// GateChecksError, never an AuditError.
 	CodeownersError string
-	AuditError      string
+	// CodeScans are the code scanning tools whose results the rules in
+	// force on the default branch require, whichever ruleset holds the rule,
+	// each with what it left there. Nil when the rules were not read
+	// (CoversCodeScanning) or could not be (CodeScansError says why); empty
+	// when no rule requires any.
+	CodeScans []RequiredCodeScan
+	// CodeScansError is why those rules could not be read; like
+	// GateChecksError, never an AuditError. A tool whose analyses could not
+	// be read is a CodeScanStateUnreadable entry of CodeScans instead.
+	CodeScansError string
+	AuditError     string
 }
 
 // CoversCodeowners reports whether the CODEOWNERS audit covers this
@@ -74,6 +84,35 @@ func (a AuditResult) CodeownersState() string {
 	default:
 		return CodeownersStatePresent
 	}
+}
+
+// CoversCodeScanning reports whether the code scanning check covers this
+// repository: a public repository of our own whose protection endpoints
+// answer. A private one has neither the rule nor code scanning on GitHub
+// Free, a fork has its GitHub Actions kept off (DesiredForkActionsEnabled),
+// which a scan runs on, and no pull request merges into an archived one.
+func (a AuditResult) CoversCodeScanning() bool {
+	return !a.Repository.Private && !a.Repository.IsForkOrArchived() && a.BranchProtection.Available
+}
+
+// CodeScanState classifies the repository for the audit summary and the
+// before/after report: the worst state among the tools its rules require, so
+// a tool that scanned never hides one that did not.
+func (a AuditResult) CodeScanState() CodeScanState {
+	switch {
+	case a.AuditError != "" || !a.CoversCodeScanning():
+		return CodeScanStateNotCovered
+	case a.CodeScansError != "" || a.CodeScans == nil:
+		return CodeScanStateUnreadable
+	case len(a.CodeScans) == 0:
+		return CodeScanStateNotRequired
+	}
+	for _, state := range []CodeScanState{CodeScanStateMissing, CodeScanStateFailed, CodeScanStateUnreadable} {
+		if slices.ContainsFunc(a.CodeScans, func(scan RequiredCodeScan) bool { return scan.State == state }) {
+			return state
+		}
+	}
+	return CodeScanStateScanned
 }
 
 // CoversCIGate reports whether the CI gate rule covers this repository:
@@ -201,6 +240,10 @@ func (a AuditResult) HasForcePushRuleset() bool {
 //     merged pull request carried, none included (ruleset_required_checks);
 //     a failed read, or no merged pull request at all, is never an issue,
 //     since it says nothing.
+//   - every code scanning tool a rule in force on the default branch
+//     requires, whichever ruleset holds the rule, needs a result there
+//     (code_scanning); a failed read is never an issue, and neither forks
+//     nor archived repositories are checked.
 func (a AuditResult) ComputeIssues() []string {
 	if a.AuditError != "" {
 		return []string{fmt.Sprintf("audit_error: %s", a.AuditError)}
@@ -227,6 +270,7 @@ func (a AuditResult) ComputeIssues() []string {
 
 	issues = append(issues, a.branchProtectionIssues()...)
 	issues = append(issues, a.rulesetIssues()...)
+	issues = append(issues, a.codeScanningIssues()...)
 	return issues
 }
 
@@ -385,6 +429,27 @@ func (a AuditResult) rulesetIssues() []string {
 			a.Ruleset.RequiredStatusChecksLabel(),
 			Ruleset{RequiredStatusChecks: DesiredGateStatusChecks(a.GateChecks)}.RequiredStatusChecksLabel(),
 		))
+	}
+	return issues
+}
+
+// codeScanningIssues reports each code scanning tool that the rules in force
+// on the default branch require and that left no result there. GitHub then
+// holds every pull request at "Waiting for Code Scanning results", and only
+// an admin bypass merges it. What could not be read is no issue, the posture
+// of GateChecksError rather than of codeowners=unknown: the analyses need a
+// permission of their own, and a token without it would turn every
+// repository red at once. Audit only: no phase turns CodeQL on, or edits the
+// ruleset that holds the rule.
+func (a AuditResult) codeScanningIssues() []string {
+	if !a.CoversCodeScanning() {
+		return nil
+	}
+	issues := []string{}
+	for _, scan := range a.CodeScans {
+		if issue := scan.issue(a.Repository.ProtectedBranch()); issue != "" {
+			issues = append(issues, issue)
+		}
 	}
 	return issues
 }

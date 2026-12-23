@@ -80,6 +80,10 @@ func diffAudits(before, after entities.AuditResult) []ComplianceDiff {
 	// landed between the two audits.
 	diffs = appendStringDiff(diffs, after.Repository.QualifiedName(), "codeowners",
 		before.CodeownersState(), after.CodeownersState())
+	// No phase scans or edits the rule that requires it either: a change here
+	// is a scan that ran, or a rule that came or went, between the two audits.
+	diffs = appendStringDiff(diffs, after.Repository.QualifiedName(), "code_scanning",
+		string(before.CodeScanState()), string(after.CodeScanState()))
 	return diffs
 }
 

@@ -750,6 +750,9 @@ func printSummary(audits []entities.AuditResult) {
 	fmt.Fprintf(os.Stdout, "Branch protection: %d enabled, %d unavailable\n", protected, unavailable)
 	printGateSummary(audits)
 	fmt.Fprintln(os.Stdout, codeownersSummaryLine(audits))
+	for _, line := range codeScanningSummaryLines(audits) {
+		fmt.Fprintln(os.Stdout, line)
+	}
 }
 
 // codeownersSummaryLine counts the CODEOWNERS states of the repositories
@@ -767,6 +770,49 @@ func codeownersSummaryLine(audits []entities.AuditResult) string {
 		counts[entities.CodeownersStateInvalid],
 		counts[entities.CodeownersStateUnknown],
 	)
+}
+
+// codeScanningSummaryLines counts the code scanning state of every repository
+// the audit covers (AuditResult.CoversCodeScanning), then names each one whose
+// rules, or whose scans by one tool, could not be read, with the error: an
+// unreadable scan is no issue, so this is the only place it shows.
+func codeScanningSummaryLines(audits []entities.AuditResult) []string {
+	counts := map[entities.CodeScanState]int{
+		entities.CodeScanStateNotCovered:  0,
+		entities.CodeScanStateNotRequired: 0,
+		entities.CodeScanStateScanned:     0,
+		entities.CodeScanStateMissing:     0,
+		entities.CodeScanStateFailed:      0,
+		entities.CodeScanStateUnreadable:  0,
+	}
+	for _, a := range audits {
+		counts[a.CodeScanState()]++
+	}
+	lines := []string{fmt.Sprintf(
+		"Code scanning: %d scanned, %d missing, %d failed, %d not required, %d unreadable",
+		counts[entities.CodeScanStateScanned],
+		counts[entities.CodeScanStateMissing],
+		counts[entities.CodeScanStateFailed],
+		counts[entities.CodeScanStateNotRequired],
+		counts[entities.CodeScanStateUnreadable],
+	)}
+	for _, a := range audits {
+		if a.CodeScansError != "" {
+			lines = append(lines, fmt.Sprintf(
+				"  - %s: could not read the rules that require a scan: %s",
+				a.Repository.QualifiedName(),
+				a.CodeScansError,
+			))
+		}
+		for _, scan := range a.CodeScans {
+			if scan.State == entities.CodeScanStateUnreadable {
+				lines = append(lines, fmt.Sprintf(
+					"  - %s: could not read its %s scans: %s", a.Repository.QualifiedName(), scan.Tool, scan.Reason,
+				))
+			}
+		}
+	}
+	return lines
 }
 
 // printGateSummary is the CI gate rule's informational note. The rule
