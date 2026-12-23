@@ -22,6 +22,32 @@ Exceptions are acceptable depending on the circumstances (critical bug fixes tha
 
 ## [Unreleased]
 
+## [0.15.0] - 2026-12-23
+
+### Added
+
+- added `.github/CODEOWNERS` naming `@rios0rios0` the code owner of every path, so the code-owner review the default branch requires needs the owner's approval
+- added an audit-only CODEOWNERS check for public repositories of our own: `GET /repos/{owner}/{repo}/codeowners/errors` answering 404 is reported as `codeowners=missing`, a list of errors as `codeowners=invalid` and a failed read as `codeowners=unknown`, the summary counts each state, and no phase ever writes the file
+- added immutable releases to the compliance policy: the audit reports `immutable_releases` on every repository of our own, public or private, and phase 3 turns the setting on with `PUT /repos/{owner}/{repo}/immutable-releases`, so a new repository has it before its first release; forks are not checked, as the release flow of a fork is that of its upstream
+- added the `id-token: write` and `attestations: write` grants to the CI/CD workflow, so the shared Go binary pipeline attests the build provenance of each release's archives with GitHub artifact attestations, verifiable with `gh attestation verify <archive> --repo rios0rios0/config-automation --signer-workflow rios0rios0/pipelines/.github/workflows/go-binary.yaml`
+- added the auto-merge marker, `.github/workflows/auto-merge-marker.yaml` and the `mark-auto-merge` CLI: every 15 minutes, as `rios0rios0-bot`, it turns GitHub's native auto-merge on (`enablePullRequestAutoMerge`, merge commit) for the open pull requests `rios0rios0-bot` opened in `rios0rios0`'s public, non-fork repositories, never for `rios0rios0`'s own, the account that approves, so each merges by itself once its branch rules are met; it never approves, merges or bypasses a rule, marks a pull request only once (one whose auto-merge was ever toggled is left alone), skips private repositories (GitHub Free has no auto-merge there), and stays a dry run until the `AUTO_MERGE_MARKER_ENABLED` repository variable is `true`
+- added the CI gate to the `main-protection` ruleset: the audit looks through the last 20 pull requests merged into each public repository of our own, keeps those whose head commit carries a GitHub Actions `gate` check, and phase 4 holds a `required_status_checks` rule pinned to GitHub Actions to exactly the gates the five most recent of them all carried, so one merge that ran the gate starts the requirement and a pull request the auto-merge marker marks waits for its CI; a gate only some of them carried, which a job-level `if:` can skip, is named in the audit summary and never required, a required one they lack is dropped, and checks that cannot be read, or a repository that never merged a pull request, change nothing
+- added the daily default-branch audit (`cmd/audit-default-branches`, `.github/workflows/default-branch-audit.yaml`), which reports a commit that reached the default branch of a private repository without a pull request merged into it (`direct_push`) and a pull request merged there by `rios0rios0-bot` (`merged_by_bot`), over a 26-hour window, failing the run on either or on a repository it cannot read, since GitHub Free gives private repositories no branch protection
+
+### Changed
+
+- changed the `main-protection` ruleset to require a code owner's review (`require_code_owner_review` on its `pull_request` rule) on every repository of our own, so with `* @rios0rios0` in `CODEOWNERS` no collaborator or bot can approve a pull request into merging; the audit reports a ruleset without it as `ruleset_code_owner_review=missing` and phase 4 rewrites it by ID, while a fork keeps the rule off, its `CODEOWNERS` being its upstream's
+- changed the auto-merge marker to mark a pull request only when its repository default branch requires the `rios0rios0/pipelines` gate check (a required status check context that is `gate` or ends with ` / gate`, read from the default branch ruleset rules), skipping the rest as `gate_not_required`, so approving a marked pull request can no longer merge it with CI red
+- changed the Go module `github.com/go-git/go-git/v5` from `v5.19.4` to `v5.19.5`
+- changed the Go module `github.com/rios0rios0/gitforge/v4` from `v4.9.3` to `v4.10.0`
+
+### Fixed
+
+- fixed `harden-repos --dry-run`, which discarded every error, skipped a repository whose audit failed without a word and replaced the phase 1 snapshot: it now logs both, saves its audit to its own file and exits 1 when any repository went unread, and phases 2 to 5 exit 1 on an unread repository too, after finishing the rest
+- fixed `harden-repos --phase 5`, which ignored `--repo` and re-audited every repository: it now audits and diffs the named repository alone, and names one the phase 1 snapshot does not hold
+- fixed every GitHub and SonarQube Cloud call waiting forever on a stalled connection: every CLI's go-github client and the SonarQube Cloud adapter now share one HTTP client with a 60-second overall timeout per request plus dial, TLS-handshake and response-header timeouts, so a stalled call fails and is reported instead of hanging the run until its job times out
+- fixed the default-branch audit, which could read no repository: the owners' read-only audit tokens now hold `Contents` and `Pull requests` read, so it reads with them again rather than with `rios0rios0-bot`'s token, which for `rios0rios0` sees only the private repositories the bot collaborates on
+
 ## [0.14.0] - 2026-12-16
 
 ### Added
