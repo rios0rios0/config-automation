@@ -26,20 +26,14 @@ jobs:
       matrix:
         owner:
           - name: 'rios0rios0'
-            secret: 'PERSONAL_ACCESS_TOKEN'
-            audit_secret: 'AUDIT_PERSONAL_TOKEN'
           - name: 'medhub-life'
-            secret: 'MEDHUB_ACCESS_TOKEN'
-            audit_secret: 'AUDIT_MEDHUB_TOKEN'
           - name: 'prefy'
-            secret: 'PREFY_ACCESS_TOKEN'
-            audit_secret: 'AUDIT_PREFY_TOKEN'
     env:
       # The audit reads what only a repository administrator can: branch protection,
       # rulesets, `security_and_analysis`, the Actions switch, immutable releases, webhooks.
       # Those admin reads cannot run as `rios0rios0-bot`, which holds the shared automation
-      # tokens (`secret`) as a Write collaborator or member. So the audit runs on the owner's
-      # own read-only fine-grained PAT (`audit_secret`; for an organization, one of its
+      # tokens (`*_ACCESS_TOKEN`) as a Write collaborator or member. So the audit runs on the
+      # owner's own read-only fine-grained PAT (`AUDIT_*`; for an organization, one of its
       # administrators'): `Administration`, `Metadata`, `Webhooks`, `Dependabot alerts` and
       # `Secret scanning alerts`, all read, and nothing it could write with. It is exposed as
       # GH_TOKEN for the Go client's HTTP calls (and the pagination logic in the list endpoint).
@@ -55,7 +49,18 @@ jobs:
       # While an owner's audit secret is unset, its shared automation token stands in and
       # then needs these reads too. The default GITHUB_TOKEN is the last resort, and can
       # only ever reach the current repository (cross-repo calls will fail).
-      GH_TOKEN: ${{ secrets[matrix.owner.audit_secret] || secrets[matrix.owner.secret] || secrets.GITHUB_TOKEN }}
+      #
+      # Each owner has one line, which names its secrets in the order they are tried. They
+      # are named because GitHub cannot tell which secret a name computed from the matrix
+      # needs, and would hand this runner every secret of the repository. An owner without a
+      # line gets no token at all, not even a fallback, so its audit fails.
+      GH_TOKEN: |-
+        ${{ case(
+          matrix.owner.name == 'rios0rios0', secrets.AUDIT_PERSONAL_TOKEN || secrets.PERSONAL_ACCESS_TOKEN || secrets.GITHUB_TOKEN,
+          matrix.owner.name == 'medhub-life', secrets.AUDIT_MEDHUB_TOKEN || secrets.MEDHUB_ACCESS_TOKEN || secrets.GITHUB_TOKEN,
+          matrix.owner.name == 'prefy', secrets.AUDIT_PREFY_TOKEN || secrets.PREFY_ACCESS_TOKEN || secrets.GITHUB_TOKEN,
+          ''
+        ) }}
       # This job audits exactly one owner; the fan-out lives in the matrix above.
       HARDEN_OWNER: ${{ matrix.owner.name }}
     steps:
