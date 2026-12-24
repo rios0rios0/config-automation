@@ -29,7 +29,7 @@ func newCodeownersClient(t *testing.T, status int, body string) *github.Client {
 	t.Cleanup(server.Close)
 
 	client, err := github.NewClient(
-		github.WithHTTPClient(server.Client()),
+		github.WithTransport(server.Client().Transport),
 		github.WithEnterpriseURLs(server.URL, server.URL),
 	)
 	require.NoError(t, err)

@@ -99,13 +99,13 @@ func (r GoGithubSecuritySettingsRepository) EnableAutomatedSecurityFixes(
 // PATCH /repos/{owner}/{name}.
 func (r GoGithubSecuritySettingsRepository) EnableSecretScanning(ctx context.Context, owner, name string) error {
 	enabled := "enabled"
-	patch := &github.Repository{
+	patch := github.UpdateRepositoryRequest{
 		SecurityAndAnalysis: &github.SecurityAndAnalysis{
 			SecretScanning:               &github.SecretScanning{Status: &enabled},
 			SecretScanningPushProtection: &github.SecretScanningPushProtection{Status: &enabled},
 		},
 	}
-	_, _, err := r.client.Repositories.Edit(ctx, owner, name, patch)
+	_, _, err := r.client.Repositories.Update(ctx, owner, name, patch)
 	return err
 }
 

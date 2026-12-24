@@ -119,6 +119,21 @@ func TestNewGithubClientWithToken(t *testing.T) {
 		assert.Equal(t, infra.HTTPRequestTimeout, client.Client().Timeout)
 	})
 
+	t.Run("should keep the shared transport's own timeouts beside the overall one", func(t *testing.T) {
+		t.Parallel()
+		// given — without a token go-github leaves the transport unwrapped,
+		// so the test can read it.
+		// when
+		client, err := infra.NewGithubClientWithToken("")
+
+		// then
+		require.NoError(t, err)
+		transport, ok := client.Client().Transport.(*http.Transport)
+		require.True(t, ok, "the client must run on the shared transport, got: %T", client.Client().Transport)
+		assert.Positive(t, transport.TLSHandshakeTimeout)
+		assert.Positive(t, transport.ResponseHeaderTimeout)
+	})
+
 	t.Run("should fail a GitHub call to a server that never answers with a timeout error", func(t *testing.T) {
 		t.Parallel()
 		// given

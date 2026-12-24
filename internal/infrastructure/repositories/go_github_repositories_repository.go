@@ -355,7 +355,7 @@ func fillWhenMissing(setting **bool, value bool) {
 // Save PATCHes the policy-covered settings. Fields outside the
 // policy are not touched.
 func (r GoGithubRepositoriesRepository) Save(ctx context.Context, repo entities.Repository) error {
-	patch := &github.Repository{
+	patch := github.UpdateRepositoryRequest{
 		DeleteBranchOnMerge: new(repo.Settings.DeleteBranchOnMerge),
 		AllowAutoMerge:      new(repo.Settings.AllowAutoMerge),
 		AllowSquashMerge:    new(repo.Settings.AllowSquashMerge),
@@ -365,7 +365,7 @@ func (r GoGithubRepositoriesRepository) Save(ctx context.Context, repo entities.
 		HasWiki:             new(repo.Settings.HasWiki),
 		HasProjects:         new(repo.Settings.HasProjects),
 	}
-	_, _, err := r.client.Repositories.Edit(ctx, repo.Owner, repo.Name, patch)
+	_, _, err := r.client.Repositories.Update(ctx, repo.Owner, repo.Name, patch)
 	return err
 }
 

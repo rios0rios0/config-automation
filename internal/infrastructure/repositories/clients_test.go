@@ -53,7 +53,7 @@ func TestNewGithubClient(t *testing.T) {
 			}))
 			t.Cleanup(server.Close)
 			client, err := infra.NewGithubClient(
-				github.WithHTTPClient(server.Client()),
+				github.WithTransport(server.Client().Transport),
 				github.WithEnterpriseURLs(server.URL, server.URL),
 			)
 			require.NoError(t, err)

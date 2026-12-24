@@ -97,7 +97,7 @@ func newSecurityServerWith(t *testing.T, answers securityServerAnswers) *github.
 	t.Cleanup(server.Close)
 
 	client, err := github.NewClient(
-		github.WithHTTPClient(server.Client()),
+		github.WithTransport(server.Client().Transport),
 		github.WithEnterpriseURLs(server.URL, server.URL),
 	)
 	require.NoError(t, err)
@@ -268,6 +268,42 @@ func TestGoGithubSecuritySettingsRepositoryFindByRepositoryName(t *testing.T) {
 		// then
 		require.NoError(t, err)
 		assert.Nil(t, settings.ImmutableReleases)
+	})
+}
+
+func TestGoGithubSecuritySettingsRepositoryEnableSecretScanning(t *testing.T) {
+	t.Parallel()
+
+	t.Run("should PATCH secret scanning and push protection on and nothing else", func(t *testing.T) {
+		t.Parallel()
+		// given
+		var captured []byte
+		client := newCapturingClient(t, &captured, http.MethodPatch, "/api/v3/repos/rios0rios0/example")
+		repository := infra.NewGoGithubSecuritySettingsRepository(client)
+
+		// when
+		err := repository.EnableSecretScanning(context.Background(), "rios0rios0", "example")
+
+		// then
+		require.NoError(t, err)
+		assert.JSONEq(t, `{
+			"security_and_analysis": {
+				"secret_scanning": {"status": "enabled"},
+				"secret_scanning_push_protection": {"status": "enabled"}
+			}
+		}`, string(captured))
+	})
+
+	t.Run("should return the API error when GitHub refuses the PATCH", func(t *testing.T) {
+		t.Parallel()
+		// given
+		repository := infra.NewGoGithubSecuritySettingsRepository(newRefusingClient(t))
+
+		// when
+		err := repository.EnableSecretScanning(context.Background(), "rios0rios0", "example")
+
+		// then
+		requireForbidden(t, err)
 	})
 }
 

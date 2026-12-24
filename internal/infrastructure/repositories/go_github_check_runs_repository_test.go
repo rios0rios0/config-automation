@@ -71,7 +71,7 @@ func (s *checkRunsServer) client() *github.Client {
 	s.t.Cleanup(server.Close)
 
 	client, err := github.NewClient(
-		github.WithHTTPClient(server.Client()),
+		github.WithTransport(server.Client().Transport),
 		github.WithEnterpriseURLs(server.URL, server.URL),
 	)
 	require.NoError(s.t, err)

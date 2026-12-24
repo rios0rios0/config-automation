@@ -1,0 +1,3 @@
+kind: 'Changed'
+body: 'changed `github.com/google/go-github/v93` to `github.com/google/go-github/v94`, adapting to it the client, which now takes the transport and the overall timeout of the shared HTTP client as two options, and the branch protection, repository settings and secret scanning updates, which send GitHub the same requests as before'
+time: '2026-12-24T20:40:42.248057876Z'
