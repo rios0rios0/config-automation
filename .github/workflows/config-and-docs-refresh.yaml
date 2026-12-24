@@ -182,8 +182,16 @@ jobs:
           # exactly the owner being processed (classic for `rios0rios0`, fine-grained
           # for an organization). git receives it through a credential helper scoped
           # to github.com, the PR calls through the GitHub API; Claude Code is started
-          # without it.
-          GH_TOKEN: ${{ secrets[matrix.batch.credential] }}
+          # without it. `credential` is the secret's name from `.config-automation.yaml`;
+          # each one has a line here, for the reason repo-compliance-audit.yaml gives. One
+          # without a line gives no token, and `refresh-docs run` refuses to start.
+          GH_TOKEN: |-
+            ${{ case(
+              matrix.batch.credential == 'PERSONAL_ACCESS_TOKEN', secrets.PERSONAL_ACCESS_TOKEN,
+              matrix.batch.credential == 'MEDHUB_ACCESS_TOKEN', secrets.MEDHUB_ACCESS_TOKEN,
+              matrix.batch.credential == 'PREFY_ACCESS_TOKEN', secrets.PREFY_ACCESS_TOKEN,
+              ''
+            ) }}
           CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           CLAUDE_MODEL: ${{ vars.CLAUDE_MODEL || 'claude-opus-5-5' }}
           # Opus 5.5 runs at `medium` effort in Claude Code unless told otherwise.

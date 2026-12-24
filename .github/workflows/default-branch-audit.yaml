@@ -47,19 +47,13 @@ jobs:
       matrix:
         owner:
           - name: 'rios0rios0'
-            secret: 'PERSONAL_ACCESS_TOKEN'
-            audit_secret: 'AUDIT_PERSONAL_TOKEN'
           - name: 'medhub-life'
-            secret: 'MEDHUB_ACCESS_TOKEN'
-            audit_secret: 'AUDIT_MEDHUB_TOKEN'
           - name: 'prefy'
-            secret: 'PREFY_ACCESS_TOKEN'
-            audit_secret: 'AUDIT_PREFY_TOKEN'
     env:
       # The reads need `Contents: read` (the default branch's history) and
       # `Pull requests: read` (which pull request introduced each commit, and who
       # merged what), on top of the `Metadata: read` every token has. The owner's
-      # read-only audit token (`audit_secret`) holds both since 2026-12-18, besides
+      # read-only audit token (`AUDIT_*`) holds both since 2026-12-18, besides
       # the compliance audit's admin reads (`Administration`, `Metadata`, `Webhooks`,
       # `Dependabot alerts`, `Secret scanning alerts`); without them every repository
       # is reported as one that could not be read. It comes first because, for
@@ -71,8 +65,16 @@ jobs:
       # and the organizations' fine-grained PATs, which hold `Contents` and
       # `Pull requests` already.
       # No GITHUB_TOKEN fallback: it reaches this repository only, so the run fails
-      # loudly instead of auditing nothing.
-      GH_TOKEN: ${{ secrets[matrix.owner.audit_secret] || secrets[matrix.owner.secret] }}
+      # loudly instead of auditing nothing. An owner without a line below gets no token
+      # either, and the CLI refuses to start. Each secret is named for the reason
+      # repo-compliance-audit.yaml gives.
+      GH_TOKEN: |-
+        ${{ case(
+          matrix.owner.name == 'rios0rios0', secrets.AUDIT_PERSONAL_TOKEN || secrets.PERSONAL_ACCESS_TOKEN,
+          matrix.owner.name == 'medhub-life', secrets.AUDIT_MEDHUB_TOKEN || secrets.MEDHUB_ACCESS_TOKEN,
+          matrix.owner.name == 'prefy', secrets.AUDIT_PREFY_TOKEN || secrets.PREFY_ACCESS_TOKEN,
+          ''
+        ) }}
       OWNER: ${{ matrix.owner.name }}
       WINDOW: ${{ inputs.window || '26h' }}
     steps:

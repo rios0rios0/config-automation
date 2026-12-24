@@ -1,0 +1,3 @@
+kind: 'Security'
+body: 'named every secret that the compliance audit, default-branch audit, release reconcile, auto-merge marker and refresh workflows read, one line per owner in `GH_TOKEN`, instead of looking it up by a name computed from the matrix: GitHub cannot tell which secret such a name needs, so it handed each of those runners every secret of the repository; the tokens are tried in the same order as before, and an owner without a line now gets no token, so its run fails instead of falling back to a weaker one'
+time: '2026-12-24T04:25:17.448617459Z'

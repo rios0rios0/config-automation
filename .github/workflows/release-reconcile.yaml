@@ -49,7 +49,6 @@ jobs:
       matrix:
         owner:
           - name: 'rios0rios0'
-            secret: 'PERSONAL_ACCESS_TOKEN'
           # Was PAUSED for `medhub-life` on 2026-11-03 (#121): the job pushed a tag for every
           # changelog version that had none, however old, and since a tag push starts that
           # repository's delivery run, it redeployed bumps a later release had superseded (frontend
@@ -59,9 +58,7 @@ jobs:
           # version above that tag is still pushed, as this job exists to do: iac's `0.4.0` of
           # 2026-11-02 was one, its newest version at the time.
           - name: 'medhub-life'
-            secret: 'MEDHUB_ACCESS_TOKEN'
           - name: 'prefy'
-            secret: 'PREFY_ACCESS_TOKEN'
     env:
       # `rios0rios0-bot`'s token for this job's owner — it lists the repos and pushes the
       # recovery tags. For `rios0rios0` it is a classic PAT (`repo`, `workflow`), because a
@@ -70,8 +67,16 @@ jobs:
       # Contents: write, whose lifetime must be 366 days or less (`medhub-life` and `prefy`
       # reject longer-lived fine-grained tokens with a 403). It MUST be a PAT, not the
       # ephemeral GITHUB_TOKEN: a tag pushed with GITHUB_TOKEN does not start the delivery
-      # workflow, so the release would not be re-cut.
-      GH_TOKEN: ${{ secrets[matrix.owner.secret] || secrets.GITHUB_TOKEN }}
+      # workflow, so the release would not be re-cut. Each secret is named, one line per
+      # owner, for the reason repo-compliance-audit.yaml gives; an owner without a line gets
+      # no token at all, so its run fails.
+      GH_TOKEN: |-
+        ${{ case(
+          matrix.owner.name == 'rios0rios0', secrets.PERSONAL_ACCESS_TOKEN || secrets.GITHUB_TOKEN,
+          matrix.owner.name == 'medhub-life', secrets.MEDHUB_ACCESS_TOKEN || secrets.GITHUB_TOKEN,
+          matrix.owner.name == 'prefy', secrets.PREFY_ACCESS_TOKEN || secrets.GITHUB_TOKEN,
+          ''
+        ) }}
       # This job reconciles exactly one owner; the fan-out lives in the matrix above.
       HARDEN_OWNER: ${{ matrix.owner.name }}
       # A bare `repo` input keeps its old ergonomics by resolving against this owner.

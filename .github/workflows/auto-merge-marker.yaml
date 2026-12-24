@@ -59,15 +59,20 @@ jobs:
       matrix:
         owner:
           - name: 'rios0rios0'
-            secret: 'PERSONAL_ACCESS_TOKEN'
     env:
       # `rios0rios0-bot`'s classic PAT (`repo`, `workflow`), the shared token of the
       # `rios0rios0` leg. It MUST be a PAT, never the ephemeral GITHUB_TOKEN: GitHub
       # merges a marked pull request as the account that turned auto-merge on, and a
       # merge made with GITHUB_TOKEN starts no workflow, so `main` would never build
       # nor release. Deliberately no `|| secrets.GITHUB_TOKEN` fallback either: the
-      # CLI refuses to start without a token, which turns a missing secret red.
-      GH_TOKEN: ${{ secrets[matrix.owner.secret] }}
+      # CLI refuses to start without a token, so a missing secret turns the run red, and
+      # an owner without a line below does too. The secret is named for the reason
+      # repo-compliance-audit.yaml gives.
+      GH_TOKEN: |-
+        ${{ case(
+          matrix.owner.name == 'rios0rios0', secrets.PERSONAL_ACCESS_TOKEN,
+          ''
+        ) }}
     steps:
       - name: 'Checkout'
         uses: 'actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10' # v6.0.3

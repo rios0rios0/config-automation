@@ -134,10 +134,14 @@ not per-owner.
 `sonar-analysis-policy.yaml` has no owner matrix: only `rios0rios0` has a SonarQube Cloud
 organization.
 
-To cover another owner, add a `strategy.matrix.owner` entry to each per-owner workflow (with its
-`audit_secret` in the audit), add the owner to `.config-automation.yaml` (its token variable and
-`credential`, the secret's name) plus the matching `env` line of the `Discover` step in
-`config-and-docs-refresh.yaml`, and create its two secrets: the bot's token and the audit token.
+To cover another owner, create its two secrets, the bot's token and the audit token. Add the owner
+to `strategy.matrix.owner` in each per-owner workflow, with a line in that workflow's `GH_TOKEN` that
+names its secrets, the audit token first in the two audits. Then add it to `.config-automation.yaml`
+(its token variable and `credential`, the secret's name), with a line for that secret in the
+`Discover` and `Process batch` steps of `config-and-docs-refresh.yaml`. The secrets are written out
+by name because GitHub cannot tell which one a name computed from the matrix needs, and would hand
+the runner every secret of the repository. A leg without a line gets an empty token, so it fails
+instead of running on a weaker one.
 
 ## Prompt audit and model selection
 
