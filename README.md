@@ -80,14 +80,14 @@ token is enough, and giving it `Contents: write` to read them would undo that.
 
 The CI gate's reads — a repository's closed pull requests and a commit's check runs — and the
 CODEOWNERS check (`GET /repos/{owner}/{repo}/codeowners/errors`) answer an anonymous request on a
-public repository, the only kind they cover, so they should need no permission of their own. That
-was checked without a token, not with the audit token itself: the first scheduled audit must show
-`0 unreadable` on its `CI gate:` line and `0 unknown` on its `CODEOWNERS:` line.
+public repository, the only kind they cover, so they need no permission of their own: the audit of
+2026-12-23 showed `0 unreadable` on its `CI gate:` line and `0 unknown` on its `CODEOWNERS:` line.
 
-Whether the audit token holds `Code scanning alerts: read` was not checked either, since a token's
-permissions cannot be read from outside. Without it the audit does not fail: its `Code scanning:`
-line counts every required scan as `unreadable` and names the permission. The first scheduled audit
-must show `0 unreadable` there too: a scan counted there is one the check could not judge.
+`rios0rios0`'s token has held `Code scanning alerts: read` since 2026-12-23. A token's permissions
+cannot be read from outside, and the audit does not fail without this one: its `Code scanning:`
+line counts every required scan as `unreadable` and names the permission. So after replacing the
+token, start the audit by hand and check that the line shows `0 unreadable`: a scan counted there
+is one the check could not judge.
 
 While an owner's `AUDIT_*` secret is unset, the audit falls back to that owner's bot token, which
 then needs these reads too.

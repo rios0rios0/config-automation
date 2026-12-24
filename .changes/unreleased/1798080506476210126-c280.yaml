@@ -1,0 +1,3 @@
+kind: 'Changed'
+body: 'changed `AGENTS.md` and `README.md` to say that the audit token can read what the CI gate, `CODEOWNERS` and code scanning checks need, as the audits of 2026-12-23 confirmed, and to check the `Code scanning:` line after replacing the token, since the audit stays green without `Code scanning alerts: read`'
+time: '2026-12-24T02:48:26.476096948Z'
