@@ -1,0 +1,3 @@
+kind: 'Changed'
+body: 'changed the weekly configuration and documentation refresh from Mondays at 07:00 UTC to Wednesdays at 03:00 UTC, right after the weekly usage limit of its Claude account resets: three of its last five runs found that limit used up and refreshed nothing'
+time: '2026-12-24T05:21:33.730569174Z'

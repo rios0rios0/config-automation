@@ -10,8 +10,7 @@ name: 'Release Reconcile'
 # deploys, and a lower version is a bump a later release already superseded.
 on:
   schedule:
-    # Weekly on Mondays at 08:00 UTC (after the 06:00 compliance audit and the
-    # 07:00 config/docs refresh, to spread load).
+    # Weekly on Mondays at 08:00 UTC (after the 06:00 compliance audit, to spread load).
     - cron: '0 8 * * 1'
   workflow_dispatch:
     inputs:
