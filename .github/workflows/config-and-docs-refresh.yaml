@@ -2,8 +2,10 @@ name: 'Config and Docs Refresh'
 
 on:
   schedule:
-    # Weekly on Mondays at 07:00 UTC (one hour after the compliance audit to spread load).
-    - cron: '0 7 * * 1'
+    # Weekly on Wednesdays at 03:00 UTC, an hour after the weekly usage limit of the Claude
+    # account behind CLAUDE_CODE_OAUTH_TOKEN resets. It ran on Mondays until 2026-12, and three
+    # of its last five runs then found that limit used up and refreshed nothing.
+    - cron: '0 3 * * 3'
   workflow_dispatch:
     inputs:
       repo:
