@@ -9,7 +9,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/google/go-github/v93/github"
+	"github.com/google/go-github/v94/github"
 	logger "github.com/sirupsen/logrus"
 
 	"github.com/rios0rios0/config-automation/internal/domain/entities"
