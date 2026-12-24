@@ -40,8 +40,8 @@ github.com/pjbgf/sha1cd v0.8.0/go.mod h1:pKR5Li+qTCo+ebqITZfwPlJGoCFCvSO00qxjbNt
 github.com/pkg/errors v0.9.1 h1:FEBLx1zS214owpjy7qsBeixbURkuhQAwrK5UwLGTwt4=
 github.com/pkg/errors v0.9.1/go.mod h1:bwawxfHBFNV+L2hUp1rHADufV3IMtnDRdf1r5NINEl0=
 github.com/pmezard/go-difflib v1.0.0/go.mod h1:iKH77koFhYxTK1pcRnkKkqfTogsbg7gZNVY4sRDYZ/4=
-github.com/rios0rios0/gitforge/v4 v4.10.0 h1:EaUHfZkq2q/MRg/hCgRYp9NughQuu05TfwRC9hMrrQk=
-github.com/rios0rios0/gitforge/v4 v4.10.0/go.mod h1:PRe7NV0Jckys7dywlQTcVDID1wbyghId6/YgusB3wkE=
+github.com/rios0rios0/gitforge/v4 v4.11.0 h1:J1TRUjMTe1OmRI5OhOpSG3U89gAsA3xGv2g2jAnxLqM=
+github.com/rios0rios0/gitforge/v4 v4.11.0/go.mod h1:SoehZsmwc1EFCXahHlqsIDIVyDFmx8g+Fxyuk/1NbDE=
 github.com/rios0rios0/testkit v0.3.11 h1:+biJo76nQND2H/ToqRjyxFshhp+V08f77KKT2FQNkSQ=
 github.com/rios0rios0/testkit v0.3.11/go.mod h1:2H8cRVjmEmKWjyMgeunYdy36fg4ZurYT6S8LxRxLqhU=
 github.com/rogpeppe/go-internal v1.14.1 h1:UQB4HGPB6osV0SQTLymcB4TgvyWu6ZyliaW0tI/otEQ=
