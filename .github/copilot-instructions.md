@@ -73,7 +73,7 @@ config-automation/
 │   │   ├── entities/               # `Repository`, `SecuritySettings`, `BranchProtection`, `Ruleset`, `AuditResult`, `SonarProject`, `compliance_policy.go`, `sonar_analysis_policy.go`
 │   │   └── repositories/           # ports: repos, security, branch protection, check runs, CODEOWNERS and code scanning (read-only), Sonar, git, agent, pull requests, refresh targets
 │   └── infrastructure/
-│       └── repositories/           # `GoGithub…Repository` adapters over `github.com/google/go-github/v93`, gitforge adapters, git and Claude Code CLI adapters, plus `SonarCloudSonarProjectsRepository` over the SonarQube Cloud Web API
+│       └── repositories/           # `GoGithub…Repository` adapters over `github.com/google/go-github/v94`, gitforge adapters, git and Claude Code CLI adapters, plus `SonarCloudSonarProjectsRepository` over the SonarQube Cloud Web API
 ├── test/
 │   ├── domain/
 │   │   ├── builders/               # `RepositoryBuilder`, `AuditResultBuilder`

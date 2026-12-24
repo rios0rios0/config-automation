@@ -7,7 +7,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/google/go-github/v93/github"
+	"github.com/google/go-github/v94/github"
 
 	"github.com/rios0rios0/config-automation/internal/domain/entities"
 	"github.com/rios0rios0/config-automation/internal/domain/repositories"
@@ -97,7 +97,7 @@ func (r GoGithubBranchProtectionsRepository) SaveProtection(
 	owner, name, branch string,
 	state entities.BranchProtection,
 ) error {
-	request := &github.ProtectionRequest{
+	request := github.UpdateBranchProtectionRequest{
 		RequiredPullRequestReviews: &github.PullRequestReviewsEnforcementRequest{
 			DismissStaleReviews:          state.DismissStaleReviews,
 			RequireCodeOwnerReviews:      state.RequireCodeOwners,
@@ -107,7 +107,7 @@ func (r GoGithubBranchProtectionsRepository) SaveProtection(
 		RequiredConversationResolution: &state.ConversationResolution,
 		AllowForcePushes:               &state.AllowForcePushes,
 		AllowDeletions:                 &state.AllowDeletions,
-		RequireLinearHistory:           &state.LinearHistory,
+		RequiredLinearHistory:          &state.LinearHistory,
 	}
 	_, _, err := r.client.Repositories.UpdateBranchProtection(ctx, owner, name, branch, request)
 	return err

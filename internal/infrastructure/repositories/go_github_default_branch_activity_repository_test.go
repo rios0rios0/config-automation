@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/google/go-github/v93/github"
+	"github.com/google/go-github/v94/github"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -74,7 +74,7 @@ func newActivityRepository(t *testing.T, server *activityServer) *infra.GoGithub
 	httpServer := httptest.NewServer(server)
 	t.Cleanup(httpServer.Close)
 	client, err := github.NewClient(
-		github.WithHTTPClient(httpServer.Client()),
+		github.WithTransport(httpServer.Client().Transport),
 		github.WithEnterpriseURLs(httpServer.URL, httpServer.URL),
 	)
 	require.NoError(t, err)

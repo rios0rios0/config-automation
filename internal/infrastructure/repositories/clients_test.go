@@ -6,7 +6,7 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"github.com/google/go-github/v93/github"
+	"github.com/google/go-github/v94/github"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -53,7 +53,7 @@ func TestNewGithubClient(t *testing.T) {
 			}))
 			t.Cleanup(server.Close)
 			client, err := infra.NewGithubClient(
-				github.WithHTTPClient(server.Client()),
+				github.WithTransport(server.Client().Transport),
 				github.WithEnterpriseURLs(server.URL, server.URL),
 			)
 			require.NoError(t, err)

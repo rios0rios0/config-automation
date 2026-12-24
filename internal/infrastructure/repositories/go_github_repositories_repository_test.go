@@ -12,13 +12,14 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/google/go-github/v93/github"
+	"github.com/google/go-github/v94/github"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/rios0rios0/config-automation/internal/domain/entities"
 	"github.com/rios0rios0/config-automation/internal/domain/repositories"
 	infra "github.com/rios0rios0/config-automation/internal/infrastructure/repositories"
+	"github.com/rios0rios0/config-automation/test/domain/builders"
 )
 
 // listingResponse is what the listing server answers on one route.
@@ -93,7 +94,7 @@ func newListingRepository(
 	t.Cleanup(server.Close)
 
 	client, err := github.NewClient(
-		github.WithHTTPClient(server.Client()),
+		github.WithTransport(server.Client().Transport),
 		github.WithEnterpriseURLs(server.URL, server.URL),
 	)
 	require.NoError(t, err)
@@ -346,7 +347,7 @@ func newDetailRepository(
 	t.Cleanup(server.Close)
 
 	client, err := github.NewClient(
-		github.WithHTTPClient(server.Client()),
+		github.WithTransport(server.Client().Transport),
 		github.WithEnterpriseURLs(server.URL, server.URL),
 	)
 	require.NoError(t, err)
@@ -457,5 +458,80 @@ func TestGoGithubRepositoriesRepositoryFindByName(t *testing.T) {
 
 		// then
 		require.ErrorContains(t, err, "without the repository")
+	})
+}
+
+func TestGoGithubRepositoriesRepositorySave(t *testing.T) {
+	t.Parallel()
+
+	const path = "/api/v3/repos/rios0rios0/example"
+
+	t.Run("should PATCH every setting, the ones that are off included, and nothing else", func(t *testing.T) {
+		t.Parallel()
+		// given
+		var captured []byte
+		client := newCapturingClient(t, &captured, http.MethodPatch, path)
+		repository := infra.NewGoGithubRepositoriesRepository(client)
+		repo := builders.NewRepositoryBuilder().WithSettings(entities.RepositorySettings{}).Build()
+
+		// when
+		err := repository.Save(context.Background(), repo)
+
+		// then
+		require.NoError(t, err)
+		assert.JSONEq(t, `{
+			"delete_branch_on_merge": false,
+			"allow_auto_merge": false,
+			"allow_squash_merge": false,
+			"allow_rebase_merge": false,
+			"allow_merge_commit": false,
+			"allow_update_branch": false,
+			"has_wiki": false,
+			"has_projects": false
+		}`, string(captured))
+	})
+
+	// One setting on at a time, so none can travel under another one's name.
+	tests := []struct {
+		member   string
+		settings entities.RepositorySettings
+	}{
+		{member: "delete_branch_on_merge", settings: entities.RepositorySettings{DeleteBranchOnMerge: true}},
+		{member: "allow_auto_merge", settings: entities.RepositorySettings{AllowAutoMerge: true}},
+		{member: "allow_squash_merge", settings: entities.RepositorySettings{AllowSquashMerge: true}},
+		{member: "allow_rebase_merge", settings: entities.RepositorySettings{AllowRebaseMerge: true}},
+		{member: "allow_merge_commit", settings: entities.RepositorySettings{AllowMergeCommit: true}},
+		{member: "allow_update_branch", settings: entities.RepositorySettings{AllowUpdateBranch: true}},
+		{member: "has_wiki", settings: entities.RepositorySettings{HasWiki: true}},
+		{member: "has_projects", settings: entities.RepositorySettings{HasProjects: true}},
+	}
+	for _, test := range tests {
+		t.Run("should turn on only "+test.member+" when it is the one setting on", func(t *testing.T) {
+			t.Parallel()
+			// given
+			var captured []byte
+			client := newCapturingClient(t, &captured, http.MethodPatch, path)
+			repository := infra.NewGoGithubRepositoriesRepository(client)
+			repo := builders.NewRepositoryBuilder().WithSettings(test.settings).Build()
+
+			// when
+			err := repository.Save(context.Background(), repo)
+
+			// then
+			require.NoError(t, err)
+			assert.Equal(t, []string{test.member}, enabledMembers(t, captured))
+		})
+	}
+
+	t.Run("should return the API error when GitHub refuses the PATCH", func(t *testing.T) {
+		t.Parallel()
+		// given
+		repository := infra.NewGoGithubRepositoriesRepository(newRefusingClient(t))
+
+		// when
+		err := repository.Save(context.Background(), builders.NewRepositoryBuilder().Build())
+
+		// then
+		requireForbidden(t, err)
 	})
 }

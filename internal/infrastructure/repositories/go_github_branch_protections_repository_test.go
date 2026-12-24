@@ -6,10 +6,11 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 
-	"github.com/google/go-github/v93/github"
+	"github.com/google/go-github/v94/github"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -41,11 +42,143 @@ func newCapturingClient(t *testing.T, captured *[]byte, method, path string) *gi
 	t.Cleanup(server.Close)
 
 	client, err := github.NewClient(
-		github.WithHTTPClient(server.Client()),
+		github.WithTransport(server.Client().Transport),
 		github.WithEnterpriseURLs(server.URL, server.URL),
 	)
 	require.NoError(t, err)
 	return client
+}
+
+// newRefusingClient returns a go-github client whose every call GitHub
+// refuses with a 403.
+func newRefusingClient(t *testing.T) *github.Client {
+	t.Helper()
+
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusForbidden)
+		_, _ = w.Write([]byte(`{"message":"Resource not accessible by personal access token"}`))
+	}))
+	t.Cleanup(server.Close)
+
+	client, err := github.NewClient(
+		github.WithTransport(server.Client().Transport),
+		github.WithEnterpriseURLs(server.URL, server.URL),
+	)
+	require.NoError(t, err)
+	return client
+}
+
+// requireForbidden asserts that err is the refusal newRefusingClient answers.
+func requireForbidden(t *testing.T, err error) {
+	t.Helper()
+	var refusal *github.ErrorResponse
+	require.ErrorAs(t, err, &refusal)
+	assert.Equal(t, http.StatusForbidden, refusal.Response.StatusCode)
+}
+
+// enabledMembers names, sorted, every member of a request body that is
+// true, the ones of nested objects included.
+func enabledMembers(t *testing.T, body []byte) []string {
+	t.Helper()
+	var members map[string]any
+	require.NoError(t, json.Unmarshal(body, &members))
+
+	enabled := []string{}
+	var collect func(members map[string]any)
+	collect = func(members map[string]any) {
+		for name, value := range members {
+			if nested, ok := value.(map[string]any); ok {
+				collect(nested)
+			}
+			if value == true {
+				enabled = append(enabled, name)
+			}
+		}
+	}
+	collect(members)
+	slices.Sort(enabled)
+	return enabled
+}
+
+func TestGoGithubBranchProtectionsRepositorySaveProtection(t *testing.T) {
+	t.Parallel()
+
+	const path = "/api/v3/repos/rios0rios0/example/branches/main/protection"
+
+	t.Run("should PUT every setting, the ones that are off included", func(t *testing.T) {
+		t.Parallel()
+		// given
+		var captured []byte
+		client := newCapturingClient(t, &captured, http.MethodPut, path)
+		repository := infra.NewGoGithubBranchProtectionsRepository(client)
+
+		// when
+		err := repository.SaveProtection(
+			context.Background(), "rios0rios0", "example", "main", entities.BranchProtection{ReviewCount: 2},
+		)
+
+		// then
+		require.NoError(t, err)
+		assert.JSONEq(t, `{
+			"required_status_checks": null,
+			"required_pull_request_reviews": {
+				"dismiss_stale_reviews": false,
+				"require_code_owner_reviews": false,
+				"required_approving_review_count": 2
+			},
+			"enforce_admins": false,
+			"restrictions": null,
+			"required_linear_history": false,
+			"allow_force_pushes": false,
+			"allow_deletions": false,
+			"required_conversation_resolution": false
+		}`, string(captured))
+	})
+
+	// One setting on at a time, so none can travel under another one's name.
+	tests := []struct {
+		member string
+		state  entities.BranchProtection
+	}{
+		{member: "dismiss_stale_reviews", state: entities.BranchProtection{DismissStaleReviews: true}},
+		{member: "require_code_owner_reviews", state: entities.BranchProtection{RequireCodeOwners: true}},
+		{member: "enforce_admins", state: entities.BranchProtection{EnforceAdmins: true}},
+		{member: "required_linear_history", state: entities.BranchProtection{LinearHistory: true}},
+		{member: "allow_force_pushes", state: entities.BranchProtection{AllowForcePushes: true}},
+		{member: "allow_deletions", state: entities.BranchProtection{AllowDeletions: true}},
+		{member: "required_conversation_resolution", state: entities.BranchProtection{ConversationResolution: true}},
+	}
+	for _, test := range tests {
+		t.Run("should turn on only "+test.member+" when it is the one setting on", func(t *testing.T) {
+			t.Parallel()
+			// given
+			var captured []byte
+			client := newCapturingClient(t, &captured, http.MethodPut, path)
+			repository := infra.NewGoGithubBranchProtectionsRepository(client)
+
+			// when
+			err := repository.SaveProtection(context.Background(), "rios0rios0", "example", "main", test.state)
+
+			// then
+			require.NoError(t, err)
+			assert.Equal(t, []string{test.member}, enabledMembers(t, captured))
+		})
+	}
+
+	t.Run("should return the API error when GitHub refuses the PUT", func(t *testing.T) {
+		t.Parallel()
+		// given
+		repository := infra.NewGoGithubBranchProtectionsRepository(newRefusingClient(t))
+
+		// when
+		err := repository.SaveProtection(
+			context.Background(), "rios0rios0", "example", "main", entities.BranchProtection{},
+		)
+
+		// then
+		requireForbidden(t, err)
+	})
 }
 
 func TestGoGithubBranchProtectionsRepositoryCreateRuleset(t *testing.T) {
@@ -476,7 +609,7 @@ func TestGoGithubBranchProtectionsRepositoryFindProtectionByBranch(t *testing.T)
 		t.Cleanup(server.Close)
 
 		client, err := github.NewClient(
-			github.WithHTTPClient(server.Client()),
+			github.WithTransport(server.Client().Transport),
 			github.WithEnterpriseURLs(server.URL, server.URL),
 		)
 		require.NoError(t, err)
@@ -698,7 +831,7 @@ func newRulesetDetailServer(t *testing.T, detail string) *github.Client {
 	t.Cleanup(server.Close)
 
 	client, err := github.NewClient(
-		github.WithHTTPClient(server.Client()),
+		github.WithTransport(server.Client().Transport),
 		github.WithEnterpriseURLs(server.URL, server.URL),
 	)
 	require.NoError(t, err)

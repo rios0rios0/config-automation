@@ -4,7 +4,7 @@ import (
 	"os"
 	"strings"
 
-	"github.com/google/go-github/v93/github"
+	"github.com/google/go-github/v94/github"
 
 	"github.com/rios0rios0/config-automation/internal/domain/entities"
 )
@@ -27,12 +27,18 @@ func NewGithubClient(options ...github.ClientOptionsFunc) (*github.Client, error
 // multi-owner run gets its own client rather than one read from the
 // environment.
 func NewGithubClientWithToken(token string, options ...github.ClientOptionsFunc) (*github.Client, error) {
-	// Every client starts from NewHTTPClient's, so no GitHub call, GraphQL
-	// included, can wait forever on a stalled connection. go-github wraps
-	// that client's transport with the token, and the caller's options come
-	// after it, so a test can still point the client at a local server with
-	// one of its own.
-	all := []github.ClientOptionsFunc{github.WithHTTPClient(NewHTTPClient())}
+	// Every client takes NewHTTPClient's transport and its overall timeout,
+	// so no GitHub call, GraphQL included, can wait forever on a stalled
+	// connection. go-github takes the two apart and neither covers the other:
+	// the timeout alone would drop the dial, TLS-handshake and response-header
+	// limits, and the transport alone the overall one. go-github wraps that
+	// transport with the token, and the caller's options come after it, so a
+	// test can still point the client at a local server with one of its own.
+	base := NewHTTPClient()
+	all := []github.ClientOptionsFunc{
+		github.WithTransport(base.Transport),
+		github.WithTimeout(base.Timeout),
+	}
 	// go-github refuses an empty token, so the anonymous client is the one
 	// built without the option rather than with an empty one.
 	if token != "" {

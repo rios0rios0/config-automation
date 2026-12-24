@@ -10,7 +10,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/google/go-github/v93/github"
+	"github.com/google/go-github/v94/github"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -86,7 +86,7 @@ func newOpenPullRequestsRepository(
 	t.Cleanup(httpServer.Close)
 
 	client, err := github.NewClient(
-		github.WithHTTPClient(httpServer.Client()),
+		github.WithTransport(httpServer.Client().Transport),
 		github.WithEnterpriseURLs(httpServer.URL, httpServer.URL),
 	)
 	require.NoError(t, err)
