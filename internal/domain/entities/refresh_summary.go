@@ -25,11 +25,6 @@ const (
 	FailureClaude FailureReason = "claude"
 	// FailureClaudeQuota means a Claude usage limit stopped the batch here.
 	FailureClaudeQuota FailureReason = "claude-quota"
-	// FailureChangelogGuard means a hand-edit of a generated changelog could
-	// not be reverted.
-	FailureChangelogGuard FailureReason = "changelog-guard"
-	// FailureFragment means a new chlog fragment was malformed or hand-typed.
-	FailureFragment FailureReason = "fragment"
 	// FailureDrift means the drift of the manifest could not be read.
 	FailureDrift FailureReason = "drift"
 	// FailureSecretShape means the diff carries a credential shape, or could

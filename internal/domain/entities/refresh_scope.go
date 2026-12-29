@@ -84,6 +84,8 @@ func RegularFileModes() []string {
 // IsRefreshPath reports whether path belongs to a category the refresh
 // maintains: an AGENTS.md or CLAUDE.md, a root document, or Markdown under
 // a scoped rules, skills, agents, commands, instructions, or prompts section.
+// The changelog gate of rios0rios0/pipelines lists these files, so that a
+// refresh needs no entry: a category added here has to be added there too.
 func IsRefreshPath(path string) bool {
 	parts := strings.Split(path, "/")
 	name := parts[len(parts)-1]

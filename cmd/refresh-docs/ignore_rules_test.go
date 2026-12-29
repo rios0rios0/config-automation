@@ -13,7 +13,7 @@ import (
 func TestRefreshBatchIgnoreRules(t *testing.T) {
 	t.Parallel()
 
-	t.Run("should bring the shared ignore rules into the PR and ask Claude to record them", func(t *testing.T) {
+	t.Run("should bring the shared ignore rules into the PR and tell Claude what changed", func(t *testing.T) {
 		t.Parallel()
 		// given
 		fixture := newRefreshFixture(t).withPipelines()

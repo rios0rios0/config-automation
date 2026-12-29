@@ -8,7 +8,6 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -72,7 +71,6 @@ func (f *discoverFixture) run(arguments ...string) outcome {
 		getenv: func(name string) string {
 			return map[string]string{"GITHUB_OUTPUT": f.output}[name]
 		},
-		now: time.Now,
 	}
 	var stdout, stderr bytes.Buffer
 	code := execute(f.t.Context(), append([]string{"discover", "--config", config}, arguments...),

@@ -95,22 +95,6 @@ func TestRefreshBatchHardening(t *testing.T) {
 		}
 	})
 
-	t.Run("should read a symlinked chlog configuration as chlog", func(t *testing.T) {
-		t.Parallel()
-		// given
-		fixture := newRefreshFixture(t)
-		fixture.linkedRepository("linked", compliant(map[string]string{
-			"README.md": original, "CHANGELOG.md": "# Changelog\n", "config/chlog.yaml": "kinds: []\n",
-		}), map[string]string{".chlog.yaml": "config/chlog.yaml"})
-
-		// when
-		run := fixture.run(nil)
-
-		// then
-		require.Equal(t, 0, run.code, run.stdout+run.stderr)
-		assert.Contains(t, run.stdout, "--> changelog convention: chlog\n")
-	})
-
 	t.Run("should leave an empty repository alone and refresh the rest", func(t *testing.T) {
 		t.Parallel()
 		// given

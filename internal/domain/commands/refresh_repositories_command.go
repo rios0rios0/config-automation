@@ -6,8 +6,6 @@ import (
 	"fmt"
 	"path/filepath"
 	"slices"
-	"strings"
-	"time"
 
 	"github.com/rios0rios0/config-automation/internal/domain/entities"
 	"github.com/rios0rios0/config-automation/internal/domain/repositories"
@@ -15,21 +13,19 @@ import (
 
 // RefreshRepositoriesCommand refreshes one batch of repositories in
 // sequence: clone, instruction-file layout, the shared ignore rules, scope,
-// the read-only audit and the scoped refresh, the guards, drift, and the pull
-// request. Every failure is local to the repository that caused it; only a
-// usage limit stops the batch from calling Claude again.
+// the read-only audit and the scoped refresh, drift, the secret-shape guard,
+// and the pull request. Every failure is local to the repository that caused
+// it; only a usage limit stops the batch from calling Claude again.
 type RefreshRepositoriesCommand struct {
 	workingTree  repositories.WorkingTreeRepository
 	changes      repositories.ChangesRepository
 	clones       repositories.ClonesRepository
 	agent        repositories.AgentRepository
 	pullRequests repositories.PullRequestsRepository
-	autobump     repositories.AutobumpConfigurationsRepository
 	layout       *NormalizeAgentsLayoutCommand
 	ignoreRules  *SyncIgnoreRulesCommand
 	scope        *DiscoverRefreshScopeCommand
 	syncsIgnores bool
-	now          func() time.Time
 }
 
 // RefreshRepositoriesDependencies are the ports and commands the refresh
@@ -40,13 +36,9 @@ type RefreshRepositoriesDependencies struct {
 	Clones       repositories.ClonesRepository
 	Agent        repositories.AgentRepository
 	PullRequests repositories.PullRequestsRepository
-	// Autobump reads the `changelog_path` of a repository's own AutoBump
-	// configuration.
-	Autobump repositories.AutobumpConfigurationsRepository
 	// IgnoreRules generates the shared ignore rules of rios0rios0/pipelines
 	// into each clone's `.gitignore`; nil leaves every `.gitignore` alone.
 	IgnoreRules repositories.IgnoreRulesRepository
-	Now         func() time.Time
 }
 
 // NewRefreshRepositoriesCommand is the constructor the composition root calls.
@@ -57,12 +49,10 @@ func NewRefreshRepositoriesCommand(dependencies RefreshRepositoriesDependencies)
 		clones:       dependencies.Clones,
 		agent:        dependencies.Agent,
 		pullRequests: dependencies.PullRequests,
-		autobump:     dependencies.Autobump,
 		layout:       NewNormalizeAgentsLayoutCommand(dependencies.WorkingTree),
 		ignoreRules:  NewSyncIgnoreRulesCommand(dependencies.WorkingTree, dependencies.IgnoreRules),
 		scope:        NewDiscoverRefreshScopeCommand(dependencies.WorkingTree),
 		syncsIgnores: dependencies.IgnoreRules != nil,
-		now:          dependencies.Now,
 	}
 }
 
@@ -172,22 +162,20 @@ func (b *refreshBatch) refresh(ctx context.Context, target entities.RefreshTarge
 
 // repositoryRefresh is the state of one repository's refresh.
 type repositoryRefresh struct {
-	batch     *refreshBatch
-	target    entities.RefreshTarget
-	name      string
-	root      string
-	layout    entities.AgentsLayoutReport
-	ignores   entities.IgnoreRulesReport
-	scope     entities.RefreshScope
-	changelog entities.Changelog
+	batch   *refreshBatch
+	target  entities.RefreshTarget
+	name    string
+	root    string
+	layout  entities.AgentsLayoutReport
+	ignores entities.IgnoreRulesReport
+	scope   entities.RefreshScope
 }
 
 // execute runs the steps in order; each returns false once it has recorded
 // the repository's outcome.
 func (r *repositoryRefresh) execute(ctx context.Context) {
 	steps := []func(context.Context) bool{
-		r.prepare, r.normalize, r.syncIgnoreRules, r.discoverScope, r.detectChangelog, r.runAgent,
-		r.normalizeAgain, r.guardChangelog, r.publish,
+		r.prepare, r.normalize, r.syncIgnoreRules, r.discoverScope, r.runAgent, r.normalizeAgain, r.publish,
 	}
 	for _, step := range steps {
 		if !step(ctx) {
@@ -258,9 +246,9 @@ func (r *repositoryRefresh) normalizeAgain(ctx context.Context) bool {
 }
 
 // syncIgnoreRules writes the shared ignore rules into the root `.gitignore`
-// before the agent runs, so the prompt can ask Claude to record the change.
-// The host owns the file: Claude holds no grant for it, and a change to it is
-// drift on its own.
+// before the agent runs, so the prompt can say what changed. The host owns
+// the file: Claude holds no grant for it, and a change to it is drift on its
+// own.
 func (r *repositoryRefresh) syncIgnoreRules(ctx context.Context) bool {
 	var failure error
 	r.batch.command.ignoreRules.Execute(
@@ -319,129 +307,6 @@ func (r *repositoryRefresh) discoverScope(ctx context.Context) bool {
 	return true
 }
 
-// detectChangelog decides the repository's changelog convention, which the
-// grants enforce rather than the prompt alone. A symlink at a chlog path
-// counts, as the pipelines predicate's `-f` and `-d` follow one: reading it as
-// chlog is the safe side, since that convention grants no edit of
-// CHANGELOG.md.
-func (r *repositoryRefresh) detectChangelog(ctx context.Context) bool {
-	hasConfig := false
-	for _, file := range entities.ChlogConfigFiles() {
-		kind, err := r.batch.command.workingTree.FindKind(ctx, r.root, file)
-		if err != nil {
-			return r.fail(entities.FailureScope, err)
-		}
-		hasConfig = hasConfig || kind == entities.PathFile || kind == entities.PathSymlink
-	}
-	fragments, err := r.batch.command.workingTree.FindKind(ctx, r.root, entities.ChlogFragmentDirectory)
-	if err != nil {
-		return r.fail(entities.FailureScope, err)
-	}
-	changelog, err := r.batch.command.workingTree.FindKind(ctx, r.root, entities.ChangelogFile)
-	if err != nil {
-		return r.fail(entities.FailureScope, err)
-	}
-	mode := entities.DetectChangelogMode(hasConfig,
-		fragments == entities.PathDirectory || fragments == entities.PathSymlink, changelog == entities.PathFile)
-	r.changelog = entities.Changelog{Mode: mode}
-	if mode != entities.ChangelogChlog {
-		file, declared, declaredErr := r.declaredChangelog(ctx)
-		if declaredErr != nil {
-			return r.fail(entities.FailureScope, declaredErr)
-		}
-		if declared {
-			r.changelog = entities.Changelog{Mode: entities.ChangelogNone}
-			if file != "" {
-				r.changelog = entities.Changelog{Mode: entities.ChangelogFileMode, File: file}
-			}
-		}
-	}
-	r.batch.listeners.OnNotice("--> changelog convention: " + r.changelog.Describe())
-	return true
-}
-
-// declaredChangelog returns the changelog file the repository's AutoBump
-// configuration declares with `changelog_path`, and whether it declares one.
-// The value is the refreshed repository's, so it is trusted only as a
-// regular file inside the repository reached through no symlink; a
-// declaration that fails any of that returns no file, so the refresh records
-// nothing rather than writing into a changelog the repository disowned.
-func (r *repositoryRefresh) declaredChangelog(ctx context.Context) (string, bool, error) {
-	tree := r.batch.command.workingTree
-	for _, config := range entities.AutobumpConfigFiles() {
-		kind, err := tree.FindKind(ctx, r.root, config)
-		if err != nil {
-			return "", false, err
-		}
-		if kind == entities.PathAbsent {
-			continue
-		}
-		if kind != entities.PathFile {
-			return r.disownChangelog(quoted(config) + " is not a regular file, so its changelog_path cannot be read")
-		}
-		content, err := tree.FindContent(ctx, r.root, config)
-		if err != nil {
-			return "", false, err
-		}
-		declared, parseErr := r.batch.command.autobump.FindChangelogPath(content)
-		if parseErr != nil {
-			return r.disownChangelog("the changelog_path of " + quoted(config) + " cannot be read: " + parseErr.Error())
-		}
-		if declared == "" {
-			return "", false, nil
-		}
-		file, problem, err := r.usableChangelog(ctx, declared)
-		if err != nil {
-			return "", false, err
-		}
-		if problem != "" {
-			return r.disownChangelog(problem)
-		}
-		return file, true, nil
-	}
-	return "", false, nil
-}
-
-// disownChangelog warns that a declared changelog cannot be used and records
-// the repository as declaring one, with no file to write.
-func (r *repositoryRefresh) disownChangelog(problem string) (string, bool, error) {
-	r.batch.listeners.OnWarning("Recording no changelog entry: " + problem)
-	return "", true, nil
-}
-
-// usableChangelog validates a declared changelog path and requires a regular
-// file at it, with every directory on the way a real directory. It returns
-// the clean path, or what makes the declaration unusable.
-func (r *repositoryRefresh) usableChangelog(ctx context.Context, declared string) (string, string, error) {
-	file, invalid := entities.ValidateChangelogPath(declared)
-	if invalid != nil {
-		return unusableChangelog(invalid.Error())
-	}
-	segments := strings.Split(file, "/")
-	for index := range segments {
-		kind, err := r.batch.command.workingTree.FindKind(ctx, r.root, strings.Join(segments[:index+1], "/"))
-		if err != nil {
-			return "", "", err
-		}
-		expected := entities.PathDirectory
-		if index == len(segments)-1 {
-			expected = entities.PathFile
-		}
-		if kind != expected {
-			return unusableChangelog(
-				fmt.Sprintf("changelog_path %q is not a regular file inside the repository", declared),
-			)
-		}
-	}
-	return file, "", nil
-}
-
-// unusableChangelog is usableChangelog's answer for a declaration it refuses:
-// a problem to report, not a failure of the refresh.
-func unusableChangelog(problem string) (string, string, error) {
-	return "", problem, nil
-}
-
 // runAgent runs the read-only audit and then the scoped refresh. A failure is
 // classified only after the agent's stream ends, so its annotation is never
 // swallowed by a CI's stop-commands.
@@ -470,13 +335,12 @@ func (r *repositoryRefresh) runAgentPhases(ctx context.Context) (entities.AgentR
 	result, err := r.batch.command.agent.Audit(ctx, audit)
 	if err == nil {
 		listeners.OnNotice("--> refresh guidance from verified findings")
-		prompt := entities.RepositoryPrompt(r.batch.basePrompt, r.changelog, r.layout.Note,
+		prompt := entities.RepositoryPrompt(r.batch.basePrompt, r.layout.Note,
 			entities.DescribeIgnoreRules(r.ignores))
-		grant := r.changelog.Grant()
 		result, err = r.batch.command.agent.Refresh(ctx, entities.AgentRun{
 			Directory: r.root, Prompt: entities.RefreshPrompt(prompt, r.scope, result.Report),
 			Model: settings.Model, Effort: settings.Effort, MaxTurns: settings.MaxTurns,
-			Tools: entities.RefreshTools(grant), AllowedTools: entities.RefreshAllowedTools(r.scope, grant),
+			Tools: entities.RefreshTools(), AllowedTools: entities.RefreshAllowedTools(r.scope),
 		})
 	}
 	return result, err
@@ -501,58 +365,6 @@ func (r *repositoryRefresh) agentFailed(output string, err error) bool {
 	return r.fail(entities.FailureClaude, err)
 }
 
-// guardChangelog enforces the chlog convention after the refresh. The grants
-// already deny every tool that could reach CHANGELOG.md in a chlog
-// repository, so neither restore should ever fire; they exist because the
-// grant is the CLI's promise rather than this host's. Discarding is always
-// right: the next `chlog batch` discards a hand-edit anyway, and a fragment an
-// earlier pull request committed must not be rewritten by this one.
-func (r *repositoryRefresh) guardChangelog(ctx context.Context) bool {
-	if r.changelog.Mode != entities.ChangelogChlog {
-		return true
-	}
-	guards := []struct{ path, message string }{
-		{
-			entities.ChangelogFile,
-			"--> discarded a hand-edit of CHANGELOG.md: this repo generates it from chlog fragments.",
-		},
-		{entities.ChlogDirectory, "--> discarded edits to existing chlog fragments: only new fragments are allowed."},
-	}
-	for _, guard := range guards {
-		changed, err := r.batch.command.changes.HasUnstagedChanges(ctx, r.root, guard.path)
-		if err == nil && changed {
-			r.batch.listeners.OnNotice(guard.message)
-			err = r.batch.command.changes.Restore(ctx, r.root, guard.path)
-		}
-		if err != nil {
-			r.batch.listeners.OnNotice("--> could not restore the changelog target; skipping this repo.")
-			return r.fail(entities.FailureChangelogGuard, err)
-		}
-	}
-	return r.checkFragments(ctx)
-}
-
-// checkFragments rejects a new fragment that `chlog new` did not write.
-func (r *repositoryRefresh) checkFragments(ctx context.Context) bool {
-	command := r.batch.command
-	fragments, err := command.changes.FindUntracked(ctx, r.root, entities.ChlogFragmentDirectory)
-	if err != nil {
-		return r.fail(entities.FailureFragment, err)
-	}
-	for _, fragment := range fragments {
-		content, readErr := command.workingTree.FindContent(ctx, r.root, fragment)
-		if readErr != nil {
-			return r.fail(entities.FailureFragment, readErr)
-		}
-		if invalid := entities.ValidateChlogFragment(fragment, string(content), command.now()); invalid != nil {
-			r.batch.listeners.OnUntrustedNotice(fmt.Sprintf(
-				"--> rejected chlog fragment '%s' (%v); skipping this repo.", fragment, invalid))
-			return r.fail(entities.FailureFragment, nil)
-		}
-	}
-	return true
-}
-
 // publish measures drift, refuses a credential-shaped diff, and commits,
 // pushes, and opens or updates the pull request.
 func (r *repositoryRefresh) publish(ctx context.Context) bool {
@@ -568,11 +380,7 @@ func (r *repositoryRefresh) publish(ctx context.Context) bool {
 		r.batch.summary.NoDrift = append(r.batch.summary.NoDrift, r.name)
 		return false
 	}
-	changelog, ok := r.changelogPaths(ctx)
-	if !ok || !r.guardSecrets(ctx, slices.Concat(drift, changelog)) {
-		return false
-	}
-	if !r.commit(ctx, slices.Concat(drift, changelog)) {
+	if !r.guardSecrets(ctx, drift) || !r.commit(ctx, drift) {
 		return false
 	}
 	return r.openPullRequest(ctx)
@@ -581,8 +389,9 @@ func (r *repositoryRefresh) publish(ctx context.Context) bool {
 // measureDrift returns the manifest paths that differ from HEAD, whitespace
 // aside, and `.gitignore` when the host changed it. A new file counts once it
 // is marked intent-to-add; a tracked file that is gone, removed by the host or
-// deleted by the refresh, counts as a deletion. The changelog is never part of
-// drift, so a stray changelog-only edit cannot open a pull request.
+// deleted by the refresh, counts as a deletion. Drift is all the refresh ever
+// stages, so an edit anywhere else, a changelog included, never reaches the
+// pull request.
 func (r *repositoryRefresh) measureDrift(ctx context.Context) ([]string, bool) {
 	command := r.batch.command
 	tracked := slices.Concat(r.scope.Existing, r.scope.Removed)
@@ -617,29 +426,6 @@ func (r *repositoryRefresh) measureDrift(ctx context.Context) ([]string, bool) {
 		return []string{}, true
 	}
 	return candidates, true
-}
-
-// changelogPaths returns where this repository's changelog entry lands,
-// marking a new chlog fragment intent-to-add so the secret guard reads it in
-// full. A chlog repository without a fragment directory stages nothing.
-func (r *repositoryRefresh) changelogPaths(ctx context.Context) ([]string, bool) {
-	paths := []string{}
-	for _, path := range r.changelog.StagePaths() {
-		kind, err := r.batch.command.workingTree.FindKind(ctx, r.root, path)
-		if err != nil {
-			return nil, r.fail(entities.FailureStage, err)
-		}
-		if kind == entities.PathFile || kind == entities.PathDirectory {
-			paths = append(paths, path)
-		}
-	}
-	if slices.Contains(paths, entities.ChlogFragmentDirectory) {
-		if err := r.batch.command.changes.MarkIntentToAdd(
-			ctx, r.root, []string{entities.ChlogFragmentDirectory}); err != nil {
-			return nil, r.fail(entities.FailureStage, err)
-		}
-	}
-	return paths, true
 }
 
 // guardSecrets refuses a diff that adds a credential shape, and fails closed:

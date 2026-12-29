@@ -243,35 +243,6 @@ func (r *GitWorkingTreeRepository) FindDiff(ctx context.Context, root string, pa
 		[]string{gitDiff, "HEAD", "--text", noExternalDiff, noTextConversion, "-U0", "--"}, literal(paths...)...)...)
 }
 
-// HasUnstagedChanges asks `git diff --quiet` whether path differs between
-// the index and the working tree.
-func (r *GitWorkingTreeRepository) HasUnstagedChanges(ctx context.Context, root, path string) (bool, error) {
-	return r.differs(ctx, root, append(
-		[]string{gitDiff, "--quiet", noExternalDiff, noTextConversion, "--"}, literal(path)...)...)
-}
-
-// Restore puts the index version of path back with `git checkout --`.
-func (r *GitWorkingTreeRepository) Restore(ctx context.Context, root, path string) error {
-	_, err := r.git(ctx, root, append([]string{"checkout", "--"}, literal(path)...)...)
-	return err
-}
-
-// FindUntracked lists the untracked, unignored files below directory.
-func (r *GitWorkingTreeRepository) FindUntracked(ctx context.Context, root, directory string) ([]string, error) {
-	output, err := r.git(
-		ctx, root, append([]string{"ls-files", "-z", "--others", "--exclude-standard", "--"}, literal(directory)...)...)
-	if err != nil {
-		return nil, err
-	}
-	files := []string{}
-	for file := range strings.SplitSeq(output, "\x00") {
-		if file != "" {
-			files = append(files, file)
-		}
-	}
-	return files, nil
-}
-
 // HasStagedChanges asks `git diff --cached --quiet` whether the index
 // differs from HEAD.
 func (r *GitWorkingTreeRepository) HasStagedChanges(ctx context.Context, root string) (bool, error) {

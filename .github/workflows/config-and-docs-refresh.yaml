@@ -120,9 +120,9 @@ jobs:
           go-version-file: 'go.mod'
           cache: true
 
-      # The Claude Code CLI, a checksum-verified chlog, and refresh-docs built
-      # from this checkout, pinned in the one script the Azure Pipelines
-      # template runs too.
+      # The Claude Code CLI, from the version range set in this script, and
+      # refresh-docs, built from this checkout. The Azure Pipelines template
+      # runs the same script.
       - name: 'Install refresh tools'
         run: |
           set -euo pipefail
@@ -173,11 +173,10 @@ jobs:
 
       # `refresh-docs run` clones each repo of the batch, moves it into the
       # AGENTS.md layout, writes the shared ignore rules into its `.gitignore`,
-      # runs the read-only prompt audit and the scoped refresh, guards the
-      # changelog and every added line, and opens or updates the PR on the
-      # refresh branch; README and AGENTS.md describe each step. A failing repo
-      # is recorded and the batch moves on, so the leg turns red only after its
-      # summary.
+      # runs the read-only prompt audit and the scoped refresh, guards every
+      # added line, and opens or updates the PR on the refresh branch; README
+      # and AGENTS.md describe each step. A failing repo is recorded and the
+      # batch moves on, so the leg turns red only after its summary.
       - name: 'Process batch ${{ matrix.batch.name }}'
         env:
           # Every batch is single-owner, so this is `rios0rios0-bot`'s token for

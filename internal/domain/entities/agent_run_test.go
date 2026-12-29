@@ -17,22 +17,18 @@ func TestAgentTools(t *testing.T) {
 		assert.Equal(t, "Read,Grep,Glob", entities.AuditTools())
 	})
 
-	t.Run("should offer Bash only where chlog new is the granted command", func(t *testing.T) {
+	t.Run("should give the refresh the editing tools and no shell", func(t *testing.T) {
 		t.Parallel()
 		// given / when / then
-		assert.Equal(t, "Read,Grep,Glob,Edit,Write,Bash", entities.RefreshTools(entities.ChangelogChlog.Grant()))
-		assert.Equal(t, "Read,Grep,Glob,Edit,Write", entities.RefreshTools(entities.ChangelogFileMode.Grant()))
-		assert.Equal(t, "Read,Grep,Glob,Edit,Write", entities.RefreshTools(""))
+		assert.Equal(t, "Read,Grep,Glob,Edit,Write", entities.RefreshTools())
 	})
 
-	t.Run("should append the changelog grant to the scope's exact grants", func(t *testing.T) {
+	t.Run("should allow the scope's exact grants and nothing else", func(t *testing.T) {
 		t.Parallel()
 		// given
 		scope := entities.RefreshScope{AllowedTools: []string{"Read", "Grep", "Glob", "Edit(/README.md)"}}
 
 		// when / then
-		assert.Equal(t, "Read,Grep,Glob,Edit(/README.md),Edit(/CHANGELOG.md)",
-			entities.RefreshAllowedTools(scope, entities.ChangelogFileMode.Grant()))
-		assert.Equal(t, "Read,Grep,Glob,Edit(/README.md)", entities.RefreshAllowedTools(scope, ""))
+		assert.Equal(t, "Read,Grep,Glob,Edit(/README.md)", entities.RefreshAllowedTools(scope))
 	})
 }

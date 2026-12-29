@@ -84,7 +84,8 @@ func TestConfiguration(t *testing.T) {
 		loaded := configuration{}
 
 		// when / then
-		assert.Equal(t, "chore/config-and-docs-refresh", loaded.branch())
+		assert.Equal(t, "chore/config-and-docs-refresh", loaded.branch(),
+			"the changelog gate of rios0rios0/pipelines exempts this branch by name: rename it there too")
 		assert.Equal(t, defaultCommitMessage, loaded.pullRequestTitle())
 		assert.Equal(t, entities.DefaultGuideURL, loaded.guideURL())
 		assert.Equal(t, entities.GitIdentity{}, loaded.identity())
@@ -116,6 +117,7 @@ func TestConfiguration(t *testing.T) {
 		assert.Contains(t, loaded.pullRequestBody(files, false), "From the fixture.\n\n")
 		assert.Contains(t, loaded.pullRequestBody(files, false), "keeps no `CLAUDE.md`")
 		assert.NotContains(t, loaded.pullRequestBody(files, false), ".gitignore")
+		assert.Contains(t, loaded.pullRequestBody(files, false), "This PR records no changelog entry on purpose")
 		assert.Contains(t, loaded.pullRequestBody(files, true),
 			"It also writes the shared ignore rules of `rios0rios0/pipelines` into `.gitignore`")
 	})

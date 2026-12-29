@@ -41,24 +41,24 @@ func TestDescribeIgnoreRules(t *testing.T) {
 		assert.Empty(t, note)
 	})
 
-	t.Run("should ask for an Added entry when the host created .gitignore", func(t *testing.T) {
+	t.Run("should say the host created .gitignore without asking for a record", func(t *testing.T) {
 		t.Parallel()
 		// given / when
 		note := entities.DescribeIgnoreRules(entities.IgnoreRulesReport{Outcome: entities.IgnoreRulesCreated})
 
 		// then
 		assert.Contains(t, note, "- Created `.gitignore` with the shared ignore rules of `rios0rios0/pipelines`")
-		assert.Contains(t, note, "record it under `Added`")
+		assert.NotContains(t, note, "record it")
 	})
 
-	t.Run("should ask for a Changed entry when the host updated .gitignore", func(t *testing.T) {
+	t.Run("should say the host updated .gitignore without asking for a record", func(t *testing.T) {
 		t.Parallel()
 		// given / when
 		note := entities.DescribeIgnoreRules(entities.IgnoreRulesReport{Outcome: entities.IgnoreRulesUpdated})
 
 		// then
 		assert.Contains(t, note, "Every line outside the block is unchanged.")
-		assert.Contains(t, note, "record it under `Changed`")
+		assert.NotContains(t, note, "record it")
 	})
 
 	t.Run("should ask for nothing when the shared ignore rules were already current", func(t *testing.T) {

@@ -2,12 +2,10 @@ package main
 
 import (
 	"errors"
-	"fmt"
 	"regexp"
 	"slices"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -31,19 +29,6 @@ func fineGrainedTokenShape() string {
 
 func anthropicTokenShape() string {
 	return "sk-" + "ant-" + "oat01-" + strings.Repeat("aZ0_-", anthropicBodyLength)[:anthropicBodyLength]
-}
-
-// changelogEntry returns, for a changelog convention, the files that select
-// it and the path and content of an entry recording body. A chlog fragment
-// carries the name and `time` that `chlog new` writes.
-func changelogEntry(mode, body string) (map[string]string, string, string) {
-	if mode == "chlog" {
-		now := time.Now().UTC()
-		return map[string]string{".changes/unreleased/.gitkeep": ""},
-			fmt.Sprintf(".changes/unreleased/%d-security.yaml", now.UnixNano()),
-			"kind: Security\nbody: " + body + "\ntime: " + now.Format(time.RFC3339Nano) + "\n"
-	}
-	return map[string]string{"CHANGELOG.md": "# Changelog\n"}, "CHANGELOG.md", "# Changelog\n\n- " + body + "\n"
 }
 
 func TestRefreshBatch(t *testing.T) {
@@ -540,133 +525,6 @@ func TestRefreshBatchCredentials(t *testing.T) {
 		// then
 		require.Equal(t, 0, run.code, run.stdout+run.stderr)
 		assert.Equal(t, strings.TrimSpace(prose), fixture.show(remote, "README.md"))
-	})
-
-	for _, mode := range []string{"chlog", "changelog"} {
-		t.Run("should stage the "+mode+" entry with the refresh", func(t *testing.T) {
-			t.Parallel()
-			// given
-			fixture := newRefreshFixture(t)
-			files, path, content := changelogEntry(mode, "recorded the refresh")
-			files["README.md"] = original
-			remote := fixture.repository(mode, compliant(files))
-
-			// when
-			run := fixture.run(map[string]any{"README.md": "Updated\n", path: content})
-
-			// then
-			require.Equal(t, 0, run.code, run.stdout+run.stderr)
-			assert.Contains(t, run.stdout, "--> changelog convention: "+mode+"\n")
-			assert.Equal(t, strings.TrimSpace(content), fixture.show(remote, path))
-		})
-
-		t.Run("should refuse a token in the "+mode+" entry it stages", func(t *testing.T) {
-			t.Parallel()
-			// given
-			fixture := newRefreshFixture(t)
-			files, path, content := changelogEntry(mode, "recorded "+anthropicTokenShape())
-			files["README.md"] = original
-			remote := fixture.repository(mode, compliant(files))
-
-			// when
-			run := fixture.run(map[string]any{"README.md": "Updated\n", path: content})
-
-			// then
-			assert.Equal(t, exitFailure, run.code, run.stdout+run.stderr)
-			assert.Contains(t, run.stdout, "  - secret-shape: fixture/"+mode)
-			assert.Empty(t, fixture.branches(remote))
-		})
-	}
-}
-
-func TestRefreshBatchChlog(t *testing.T) {
-	t.Parallel()
-
-	t.Run("should discard a hand-edit of the generated CHANGELOG.md and keep the refresh", func(t *testing.T) {
-		t.Parallel()
-		// given
-		fixture := newRefreshFixture(t)
-		files, path, content := changelogEntry("chlog", "refreshed the guidance")
-		files["README.md"], files["CHANGELOG.md"] = original, "# Changelog\n"
-		remote := fixture.repository("generated", compliant(files))
-
-		// when
-		run := fixture.run(map[string]any{
-			"README.md": "Updated\n", path: content, "CHANGELOG.md": "# Changelog\n\n- hand-written\n",
-		})
-
-		// then
-		require.Equal(t, 0, run.code, run.stdout+run.stderr)
-		assert.Contains(t, run.stdout, "--> discarded a hand-edit of CHANGELOG.md")
-		assert.Equal(t, "# Changelog", fixture.show(remote, "CHANGELOG.md"))
-		assert.Equal(t, strings.TrimSpace(content), fixture.show(remote, path))
-	})
-
-	t.Run("should discard an edit to a fragment an earlier PR committed", func(t *testing.T) {
-		t.Parallel()
-		// given
-		fixture := newRefreshFixture(t)
-		_, path, content := changelogEntry("chlog", "an earlier change")
-		remote := fixture.repository("earlier", compliant(map[string]string{"README.md": original, path: content}))
-
-		// when
-		run := fixture.run(map[string]any{"README.md": "Updated\n", path: "kind: Removed\nbody: rewritten\n"})
-
-		// then
-		require.Equal(t, 0, run.code, run.stdout+run.stderr)
-		assert.Contains(t, run.stdout, "--> discarded edits to existing chlog fragments")
-		assert.Equal(t, strings.TrimSpace(content), fixture.show(remote, path))
-	})
-
-	t.Run("should not open a PR whose only change is a fragment", func(t *testing.T) {
-		t.Parallel()
-		// given
-		fixture := newRefreshFixture(t)
-		files, path, content := changelogEntry("chlog", "recorded nothing")
-		fixture.repository("fragment", compliant(files))
-
-		// when
-		run := fixture.run(map[string]any{path: content})
-
-		// then
-		require.Equal(t, 0, run.code, run.stdout+run.stderr)
-		assert.Contains(t, run.stdout, "no_drift (1): fixture/fragment")
-		assert.Empty(t, fixture.pullRequests.Created)
-	})
-
-	t.Run("should reject a fragment chlog new did not write", func(t *testing.T) {
-		t.Parallel()
-		// given
-		fixture := newRefreshFixture(t)
-		files, _, _ := changelogEntry("chlog", "")
-		files["README.md"] = original
-		remote := fixture.repository("forged", compliant(files))
-		forged := "kind: Changed\nbody: refreshed\ntime: 2020-01-01T00:00:00Z\n"
-
-		// when
-		run := fixture.run(map[string]any{"README.md": "Updated\n", ".changes/unreleased/refresh.yaml": forged})
-
-		// then
-		assert.Equal(t, exitFailure, run.code, run.stdout+run.stderr)
-		assert.Contains(t, run.stdout, "--> rejected chlog fragment '.changes/unreleased/refresh.yaml'")
-		assert.Contains(t, run.stdout, "  - fragment: fixture/forged")
-		assert.Empty(t, fixture.branches(remote))
-	})
-
-	t.Run("should grant chlog new alone in a chlog repository", func(t *testing.T) {
-		t.Parallel()
-		// given
-		fixture := newRefreshFixture(t)
-		files, _, _ := changelogEntry("chlog", "")
-		fixture.repository("grants", compliant(files))
-
-		// when
-		run := fixture.run(nil)
-
-		// then
-		require.Equal(t, 0, run.code, run.stdout+run.stderr)
-		prompt := fixture.record("refresh-prompt")
-		assert.Contains(t, prompt, "## Changelog convention for this repository\n\nThis repository uses chlog.")
 	})
 }
 

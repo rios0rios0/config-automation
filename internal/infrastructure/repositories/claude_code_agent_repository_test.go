@@ -209,16 +209,16 @@ func TestClaudeCodeAgentRepository(t *testing.T) {
 		// given
 		fixture := newAgentFixture(t)
 		agent := fixture.repository(map[string]string{"GH_TOKEN": "fixture-token-placeholder"})
-		allowed := "Read,Grep,Glob,Edit(/README.md),Bash(chlog new:*)"
+		allowed := "Read,Grep,Glob,Edit(/README.md),Edit(/AGENTS.md)"
 
 		// when
-		result, err := agent.Refresh(t.Context(), run(t, entities.RefreshTools("Bash(chlog new:*)"), allowed))
+		result, err := agent.Refresh(t.Context(), run(t, entities.RefreshTools(), allowed))
 
 		// then
 		require.NoError(t, err)
 		calls := fixture.recorded()
 		require.Len(t, calls, 1)
-		assert.Equal(t, "Read,Grep,Glob,Edit,Write,Bash", calls[0].argument(t, "--tools"))
+		assert.Equal(t, "Read,Grep,Glob,Edit,Write", calls[0].argument(t, "--tools"))
 		assert.Equal(t, allowed, calls[0].argument(t, "--allowedTools"))
 		assert.Equal(t, "Read(//proc/**)", calls[0].argument(t, "--disallowedTools"))
 		assert.NotContains(t, calls[0].arguments, "--output-format")
@@ -235,7 +235,7 @@ func TestClaudeCodeAgentRepository(t *testing.T) {
 		agent := fixture.repository(map[string]string{"REFRESH_EXIT": "19"})
 
 		// when
-		result, err := agent.Refresh(t.Context(), run(t, entities.RefreshTools(""), "Read"))
+		result, err := agent.Refresh(t.Context(), run(t, entities.RefreshTools(), "Read"))
 
 		// then
 		require.Error(t, err)

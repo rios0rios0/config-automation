@@ -17,9 +17,9 @@ const (
 )
 
 // fakeClaude records each call below FIXTURE_ROOT and, unless the clone is
-// FAIL_AUDIT_REPO, audits successfully; the refresh records its prompt,
-// copies WRITES over the clone, deletes the paths DELETES lists, and echoes
-// CLAUDE_ECHO.
+// FAIL_AUDIT_REPO, audits successfully; the refresh records its prompt and its
+// other arguments, one per line, copies WRITES over the clone, deletes the
+// paths DELETES lists, and echoes CLAUDE_ECHO.
 const fakeClaude = `#!/usr/bin/env bash
 set -euo pipefail
 basename -- "${PWD}" >> "${FIXTURE_ROOT}/claude-calls"
@@ -39,6 +39,7 @@ for argument in "$@"; do
   fi
 done
 printf '%s' "$2" > "${FIXTURE_ROOT}/refresh-prompt"
+printf '%s\n' "${@:3}" > "${FIXTURE_ROOT}/refresh-arguments"
 if [ -d "${WRITES:-/nonexistent}" ]; then
   cp -R "${WRITES}/." .
 fi

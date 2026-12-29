@@ -4,7 +4,7 @@
 //	refresh-docs discover --config <file> [--repo <name>] [--batch-size <n>] [--ci <dialect>]
 //	    enumerates the configured organizations into CI matrix batches
 //	refresh-docs run --config <file> [--batch <json>] [--token-env <name>] [--ci <dialect>]
-//	    refreshes one batch: clone, layout, audit, refresh, guards, pull request
+//	    refreshes one batch: clone, layout, audit, refresh, secret guard, pull request
 //	refresh-docs layout [flags] <repository>  moves a clone into the instruction-file layout
 //	refresh-docs scope [flags] <repository>   prints the manifest of paths a refresh may touch
 package main

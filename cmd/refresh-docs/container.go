@@ -4,7 +4,6 @@ import (
 	"errors"
 	"io"
 	"os"
-	"time"
 
 	forge "github.com/rios0rios0/gitforge/v4/pkg/global/domain/entities"
 	"github.com/rios0rios0/gitforge/v4/pkg/providers/infrastructure/azuredevops"
@@ -50,7 +49,6 @@ type dependencies struct {
 	agent       agentFactory
 	ignoreRules ignoreRulesFactory
 	getenv      func(string) string
-	now         func() time.Time
 }
 
 // claudeCodeAgent builds the agent over the claude CLI on PATH, starting from
@@ -118,7 +116,6 @@ func defaultDependencies() dependencies {
 		agent:       claudeCodeAgent("claude", os.Environ),
 		ignoreRules: pipelinesIgnoreRules(os.Environ),
 		getenv:      os.Getenv,
-		now:         time.Now,
 	}
 }
 
@@ -154,8 +151,6 @@ func newRefreshCommand(wiring dependencies, batch refreshWiring) *commands.Refre
 		Clones:       wiring.clones,
 		Agent:        wiring.agent(batch.agentOutput, batch.withheld),
 		PullRequests: wiring.hosting[batch.provider].pullRequests(batch.token),
-		Autobump:     infrastructure.NewGoYamlAutobumpConfigurationsRepository(),
 		IgnoreRules:  batch.ignoreRules,
-		Now:          wiring.now,
 	})
 }

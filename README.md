@@ -15,7 +15,7 @@ The CLI takes its owners from the `HARDEN_OWNER` environment variable, a comma-s
 ## Features
 
 - **Repo compliance audit** — daily cron that fails CI if any repo in any configured owner drifts from the hardening policy (Dependabot, secret scanning, push protection, immutable releases, branch protection, `main-protection` ruleset with code-owner review and the CI gate as a required check, a valid `CODEOWNERS` file, a scan by every code scanning tool a branch rule requires, merge settings, wiki/projects flags, and GitHub Actions disabled on forks).
-- **Config and docs refresh** — weekly matrix job that runs Claude Code prompt-audit and refresh against eligible non-fork, non-archived, non-disabled repos, updates the in-scope configuration and documentation files only when they've drifted, records the change using the repository's changelog convention, and opens a single PR per repo. `AGENTS.md` is each repository's instruction file, with a one-line `CLAUDE.md` importing it; the refresh moves legacy `CLAUDE.md` guidance into that layout, then audits and refines `AGENTS.md` alongside existing skills and references, agents, custom commands, README, and CONTRIBUTING. It also keeps the [shared ignore rules](#shared-ignore-rules) of [`pipelines`](https://github.com/rios0rios0/pipelines) in each repository's `.gitignore`. Exact paths are discovered separately for each repository. The whole refresh is the `refresh-docs` Go CLI, so the same code runs on GitHub (this repository's workflow) and on Azure DevOps (a [jobs template](#running-on-azure-devops) another organization pins).
+- **Config and docs refresh** — weekly matrix job that runs Claude Code prompt-audit and refresh against eligible non-fork, non-archived, non-disabled repos, updates the in-scope configuration and documentation files only when they've drifted, and opens a single PR per repo, with [no changelog entry](#no-changelog-entry). `AGENTS.md` is each repository's instruction file, with a one-line `CLAUDE.md` importing it; the refresh moves legacy `CLAUDE.md` guidance into that layout, then audits and refines `AGENTS.md` alongside existing skills and references, agents, custom commands, README, and CONTRIBUTING. It also keeps the [shared ignore rules](#shared-ignore-rules) of [`pipelines`](https://github.com/rios0rios0/pipelines) in each repository's `.gitignore`. Exact paths are discovered separately for each repository. The whole refresh is the `refresh-docs` Go CLI, so the same code runs on GitHub (this repository's workflow) and on Azure DevOps (a [jobs template](#running-on-azure-devops) another organization pins).
 - **Sonar analysis policy** — daily job that applies the fleet's SonarQube Cloud analysis policy to every project of the `rios0rios0` organization: it adds the `sonar.issue.ignore.multicriteria` pairs the fleet needs and triages the findings those rules already raised. Today the policy silences `githubactions:S7637` ("use a full commit SHA") on YAML, because every repository calls the shared CI as `uses: rios0rios0/pipelines/.github/workflows/<name>.yaml@main` and that floating reference is deliberate.
 - **Release reconciliation** — weekly job that diffs every repo's released `CHANGELOG.md` versions against its git tags and re-pushes a missing tag at its bump commit, re-triggering the [`pipelines`](https://github.com/rios0rios0/pipelines) tag-push delivery path to recover a "bumped but never released" gap (a bump whose `main` run failed the quality gate). It pushes only a version above the repository's highest SemVer tag, because a tag push deploys: a lower version is a bump a later release superseded, and is skipped and logged. Delegates detection to the single-sourced pipelines primitive and reuses the same per-owner refresh PATs — no new secret required.
 - **Auto-merge marker** — job every 15 minutes that turns on GitHub's native auto-merge for the open pull requests `rios0rios0-bot` opened in `rios0rios0`'s public repositories whose default branch requires the pipelines gate check (never `rios0rios0`'s own: that is the account that approves), so each one merges by itself once it is approved and its CI passed. It only marks: it never approves, merges, or bypasses a rule. It is **off until the `AUTO_MERGE_MARKER_ENABLED` variable is `true`**; until then every run is a dry run. See [The auto-merge marker](#the-auto-merge-marker).
@@ -208,8 +208,8 @@ hosting token removed from its environment, including every variable a configure
 provider token reads, and may not read under `/proc`, where its parents'
 environments hold the token; `CLAUDE_CODE_OAUTH_TOKEN`, which the CLI needs, is the
 one secret it keeps. The check that rejects credential-shaped text in
-the refresh's diff, the changelog entry included, matches the shapes of both tokens:
-a GitHub token, classic or fine-grained, and an Anthropic token.
+the refresh's diff matches the shapes of both tokens: a GitHub token, classic or
+fine-grained, and an Anthropic token.
 
 `max_turns` applies separately to each phase (default 50 each). Every run refreshes
 the whole fleet: no repository is skipped for having been quiet since the last run,
@@ -236,8 +236,7 @@ files the PR proposes:
 `.claude/CLAUDE.md` and dependency/build directories are left alone. The refresh
 owns the one-line `CLAUDE.md` files: they are staged and drift-checked but never
 granted to Claude. After the refresh, the same pass adds the import for an
-`AGENTS.md` Claude created. A layout change alone opens the PR, and Claude records it
-in the repository's changelog.
+`AGENTS.md` Claude created. A layout change alone opens the PR.
 
 ### Instruction files
 
@@ -254,8 +253,8 @@ A flag on `refresh-docs run` (`--agents`, `--claude`, `--copilot`) beats
 `refresh.instruction_files` in the configuration, which beats the provider's
 default. A removal is the host's, never Claude's: the layout pass deletes the files
 before the audit, the manifest lists them under `removed` (staged and drift-checked,
-never granted), the prompt tells Claude not to recreate them and to record the
-removal, and the deletion alone opens the PR.
+never granted), the prompt tells Claude not to recreate them, and the deletion
+alone opens the PR.
 
 ### Shared ignore rules
 
@@ -271,8 +270,8 @@ block in step with the pipeline that writes the files:
 - Which fragments a repository gets is the generator's decision, from the languages its
   `Makefile` and its CI import from the pipeline, so the refresh and a developer's
   `make gitignore` always write the same block. Nothing of the rules is copied here.
-- The host owns `.gitignore`: Claude holds no grant for it, and the prompt tells it what the
-  host changed so it records the change in the repository's changelog.
+- The host owns `.gitignore`: Claude holds no grant for it, and the prompt only tells it what
+  the host changed.
 - A changed `.gitignore` is drift on its own, so it opens the PR even when no documentation
   drifted; a block that is already current changes nothing.
 - A `.gitignore` that is a symlink or not a regular file is left alone with a warning, since
@@ -284,6 +283,16 @@ block in step with the pipeline that writes the files:
 The GitHub workflow clones the default branch of `pipelines` for every leg. The Azure
 Pipelines template checks out the repository resource its consumer names in
 `pipelinesRepository`, and leaves every `.gitignore` alone when that is empty.
+
+### No changelog entry
+
+The refresh records no changelog entry in the repositories it refreshes, on purpose.
+[AutoBump](https://github.com/rios0rios0/autobump) releases any repository with a pending entry,
+so an entry for the refresh would release a repository whose code did not change. The PR is the
+record, and its description says so. Claude holds no grant for a changelog and no shell, and the
+host stages only the supported files and `.gitignore`, so a changelog edit made anyway neither
+opens a PR nor reaches one. The changelog check of
+[`pipelines`](https://github.com/rios0rios0/pipelines) lets the refresh's PR through without one.
 
 ## Usage
 
@@ -557,7 +566,7 @@ config-automation/
 ├── azure-devops/                   # jobs template that runs the refresh on Azure Pipelines
 ├── .config-automation.yaml         # the organizations the GitHub refresh walks
 └── scripts/
-    ├── install-refresh-tools.sh    # Claude Code CLI, checksum-verified chlog, refresh-docs: one pin list
+    ├── install-refresh-tools.sh    # Claude Code CLI (its version range) and refresh-docs, for both CIs
     └── reconcile-repos.sh          # the release reconciliation's per-repository loop
 ```
 
