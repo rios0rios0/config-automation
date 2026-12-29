@@ -129,6 +129,18 @@ jobs:
           scripts/install-refresh-tools.sh "${RUNNER_TEMP}/refresh-bin"
           echo "${RUNNER_TEMP}/refresh-bin" >> "${GITHUB_PATH}"
 
+      # TEMPORARY, on the branch `test/opus-5-6` only: proves which model answers before the refresh starts.
+      - name: 'Probe the model'
+        env:
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+        run: |
+          set -euo pipefail
+          cd "${RUNNER_TEMP}"
+          echo "PROBE version: $(claude --version)"
+          claude -p 'Reply OK.' --model claude-opus-5-6 --effort high --setting-sources '' --output-format json > probe.json || true
+          echo "PROBE answer: $(jq -c '{is_error, api_error, result, models: ((.modelUsage // {}) | keys)}' probe.json)"
+          jq -e '(.is_error | not) and ((.modelUsage // {}) | keys | any(startswith("claude-opus-5-6")))' probe.json > /dev/null
+
       # The shared ignore rules and the generator that picks them for a repository are
       # single-sourced in pipelines, as the release reconciliation's detector is: clone its
       # default branch rather than vendoring a copy, so each `.gitignore` the refresh writes
@@ -194,7 +206,7 @@ jobs:
               ''
             ) }}
           CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
-          CLAUDE_MODEL: ${{ vars.CLAUDE_MODEL || 'claude-opus-5-6' }}
+          CLAUDE_MODEL: 'claude-opus-5-6'
           # Opus 5.5 and later run at `medium` effort in Claude Code unless told otherwise.
           CLAUDE_EFFORT: ${{ vars.CLAUDE_EFFORT || 'high' }}
           REPOS: ${{ toJSON(matrix.batch.repos) }}
