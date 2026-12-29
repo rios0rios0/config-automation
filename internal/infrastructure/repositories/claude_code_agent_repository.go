@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"os/exec"
 	"slices"
 	"strconv"
@@ -69,18 +70,20 @@ func NewClaudeCodeAgentRepository(
 func (r *ClaudeCodeAgentRepository) Audit(ctx context.Context, run entities.AgentRun) (entities.AgentResult, error) {
 	arguments := append(r.arguments(run), "--output-format", "json")
 	stdout, combined, err := r.execute(ctx, run, arguments, false)
+	result := entities.AgentResult{Output: combined, Models: usedModels(stdout)}
 	if err != nil {
 		r.print(stdout)
-		return entities.AgentResult{Output: combined}, fmt.Errorf("the prompt audit failed: %w", err)
+		return result, fmt.Errorf("the prompt audit failed: %w", err)
 	}
 	report, found := successfulReport(stdout)
 	if !found {
 		r.print(stdout)
 		r.print(errAuditUnsuccessful.Error())
-		return entities.AgentResult{Output: combined}, errAuditUnsuccessful
+		return result, errAuditUnsuccessful
 	}
 	r.print(report)
-	return entities.AgentResult{Output: combined, Report: report}, nil
+	result.Report = report
+	return result, nil
 }
 
 // Refresh runs the scoped refresh, streaming its output as it comes.
@@ -173,4 +176,18 @@ func successfulReport(output string) (string, bool) {
 		return "", false
 	}
 	return report, true
+}
+
+// usedModels returns the names of the models an audit result says it used,
+// sorted: the keys of its modelUsage, which counts every call, those of
+// subagents and the CLI's own included. It is read apart from the report, so a
+// result without the field, or with another shape in it, never fails an audit.
+func usedModels(output string) []string {
+	var result struct {
+		ModelUsage map[string]json.RawMessage `json:"modelUsage"`
+	}
+	if err := json.Unmarshal([]byte(output), &result); err != nil {
+		return []string{}
+	}
+	return slices.Sorted(maps.Keys(result.ModelUsage))
 }

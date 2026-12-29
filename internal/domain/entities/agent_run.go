@@ -24,10 +24,13 @@ type AgentRun struct {
 }
 
 // AgentResult is what a phase printed, kept whole so a failure can be
-// classified, and for the audit the report it returned.
+// classified, and for the audit the report it returned and the names of the
+// models its result says it used, sorted. The names are the agent's output, so
+// untrusted text, and there are none when the result gives none.
 type AgentResult struct {
 	Output string
 	Report string
+	Models []string
 }
 
 // AuditTools is the tool list of the read-only audit.
@@ -37,23 +40,14 @@ func AuditTools() string {
 
 // RefreshTools is the tool list of the refresh. The default tool set on Linux
 // leaves out Grep and Glob, which checking documented claims against the code
-// needs, so the list is explicit; Bash is offered only where `chlog new` is the
-// granted changelog command.
-func RefreshTools(changelogGrant string) string {
-	if strings.HasPrefix(changelogGrant, "Bash(") {
-		return editingToolList + ",Bash"
-	}
+// needs, so the list is explicit. It holds no shell: a refresh only edits files.
+func RefreshTools() string {
 	return editingToolList
 }
 
-// RefreshAllowedTools is the refresh's allowlist: the manifest's exact
-// grants plus the one changelog grant the repository's convention calls for.
-// Every file grant is an Edit rule, which covers every file-editing tool,
-// creating a missing file included.
-func RefreshAllowedTools(scope RefreshScope, changelogGrant string) string {
-	tools := strings.Join(scope.AllowedTools, ",")
-	if changelogGrant != "" {
-		tools += "," + changelogGrant
-	}
-	return tools
+// RefreshAllowedTools is the refresh's allowlist: the manifest's exact grants
+// and nothing else. Every file grant is an Edit rule, which covers every
+// file-editing tool, creating a missing file included.
+func RefreshAllowedTools(scope RefreshScope) string {
+	return strings.Join(scope.AllowedTools, ",")
 }

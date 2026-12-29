@@ -1,0 +1,3 @@
+kind: 'Changed'
+body: 'moved the weekly configuration and documentation refresh to Claude Opus 5.6: `claude-opus-5-6` is now what `CLAUDE_MODEL` falls back to on GitHub Actions and Azure Pipelines and the default of `refresh-docs run`, Claude Code is installed from `>=2.1.354`, the minimum it documents for that model, and the log names the installed version once per batch and the models the audit really used once per repository, because Claude Code can re-run a request on another model without failing'
+time: '2026-12-29T19:23:56.995559975Z'

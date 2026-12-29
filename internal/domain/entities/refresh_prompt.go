@@ -40,12 +40,10 @@ func RenderRefreshPrompt(parameters PromptParameters) (string, error) {
 }
 
 // RepositoryPrompt appends what is specific to one repository to the
-// rendered prompt: its changelog convention, what the layout pass did, and,
-// when the host looked at `.gitignore`, what it did to the shared ignore
-// rules.
-func RepositoryPrompt(base string, changelog Changelog, layoutNote, ignoreRulesNote string) string {
-	prompt := base + "\n\n---\n\n## Changelog convention for this repository\n\n" + changelog.Note() +
-		"\n\n## Guidance layout for this repository\n\n" + layoutNote
+// rendered prompt: what the layout pass did and, when the host looked at
+// `.gitignore`, what it did to the shared ignore rules.
+func RepositoryPrompt(base, layoutNote, ignoreRulesNote string) string {
+	prompt := base + "\n\n---\n\n## Guidance layout for this repository\n\n" + layoutNote
 	if ignoreRulesNote != "" {
 		prompt += "\n\n## Shared ignore rules for this repository\n\n" + ignoreRulesNote
 	}

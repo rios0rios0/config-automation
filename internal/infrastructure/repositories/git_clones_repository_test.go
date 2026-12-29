@@ -248,45 +248,6 @@ func TestGitWorkingTreeRepositoryChanges(t *testing.T) {
 		assert.False(t, differs)
 	})
 
-	t.Run("should restore an unstaged edit from the index", func(t *testing.T) {
-		t.Parallel()
-		// given
-		root := committed(t, map[string]string{"CHANGELOG.md": "# Changelog\n"})
-		writeFiles(t, root, map[string]string{"CHANGELOG.md": "# Changelog\n\n- hand-written entry\n"})
-
-		// when
-		before, beforeErr := changes.HasUnstagedChanges(t.Context(), root, "CHANGELOG.md")
-		restoreErr := changes.Restore(t.Context(), root, "CHANGELOG.md")
-		after, afterErr := changes.HasUnstagedChanges(t.Context(), root, "CHANGELOG.md")
-
-		// then
-		require.NoError(t, beforeErr)
-		require.NoError(t, restoreErr)
-		require.NoError(t, afterErr)
-		assert.True(t, before)
-		assert.False(t, after)
-		content, err := os.ReadFile(filepath.Join(root, "CHANGELOG.md"))
-		require.NoError(t, err)
-		assert.Equal(t, "# Changelog\n", string(content))
-	})
-
-	t.Run("should list the untracked files of a directory the ignore rules let through", func(t *testing.T) {
-		t.Parallel()
-		// given
-		root := committed(t, map[string]string{".changes/unreleased/.gitkeep": "", ".gitignore": "*.tmp\n"})
-		writeFiles(t, root, map[string]string{
-			".changes/unreleased/1-changed.yaml": "kind: Changed\n", ".changes/unreleased/scratch.tmp": "x\n",
-			"elsewhere.md": "x\n",
-		})
-
-		// when
-		files, err := changes.FindUntracked(t.Context(), root, ".changes/unreleased")
-
-		// then
-		require.NoError(t, err)
-		assert.Equal(t, []string{".changes/unreleased/1-changed.yaml"}, files)
-	})
-
 	t.Run("should tell staged changes and commits ahead of the base", func(t *testing.T) {
 		t.Parallel()
 		// given

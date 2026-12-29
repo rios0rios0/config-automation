@@ -16,7 +16,6 @@ import (
 	"strings"
 	"sync"
 	"testing"
-	"time"
 
 	"github.com/stretchr/testify/require"
 
@@ -164,6 +163,18 @@ func (f *refreshFixture) linkedRepository(name string, files, links map[string]s
 	return remote
 }
 
+// earlierRefresh pushes files to the refresh branch of a repository, as an
+// earlier run whose pull request is still open did.
+func (f *refreshFixture) earlierRefresh(name string, files map[string]string) {
+	f.t.Helper()
+	work := filepath.Join(f.root, "source-"+name)
+	f.git(work, "checkout", "--quiet", "-b", refreshBranch)
+	writeTree(f.t, work, files)
+	f.git(work, "add", ".")
+	f.git(work, "commit", "--quiet", "-m", defaultCommitMessage)
+	f.git(work, "push", "--quiet", filepath.Join(f.root, name+".git"), refreshBranch)
+}
+
 // empty adds a repository that has no commit to the batch.
 func (f *refreshFixture) empty(name string) {
 	f.t.Helper()
@@ -222,7 +233,6 @@ func (f *refreshFixture) wiring() dependencies {
 		agent:       factory,
 		ignoreRules: pipelinesIgnoreRules(generator),
 		getenv:      func(name string) string { return f.variables[name] },
-		now:         time.Now,
 	}
 }
 

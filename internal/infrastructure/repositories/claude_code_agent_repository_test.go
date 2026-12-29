@@ -39,7 +39,10 @@ exit "${REFRESH_EXIT:-0}"
 `
 
 const successfulAudit = `{"type":"result","subtype":"success","is_error":false,` +
-	`"result":"AGENTS.md:4: stale command; proposed diff: replace it"}`
+	`"result":"AGENTS.md:4: stale command; proposed diff: replace it",` + modelUsage + `}`
+
+// modelUsage is the field that names the models a run used, not in order.
+const modelUsage = `"modelUsage":{"claude-opus-5-6":{"inputTokens":7},"claude-haiku-5-5":{"inputTokens":2}}`
 
 // agentCall is one invocation the fake recorded.
 type agentCall struct {
@@ -111,7 +114,7 @@ func (f *agentFixture) recorded() []agentCall {
 func run(t *testing.T, tools, allowed string) entities.AgentRun {
 	t.Helper()
 	return entities.AgentRun{
-		Directory: t.TempDir(), Prompt: "Refresh only supported guidance.", Model: "claude-opus-5-5",
+		Directory: t.TempDir(), Prompt: "Refresh only supported guidance.", Model: "claude-opus-5-6",
 		Effort: "high", MaxTurns: 7, Tools: tools, AllowedTools: allowed,
 	}
 }
@@ -135,6 +138,7 @@ func TestClaudeCodeAgentRepository(t *testing.T) {
 		// then
 		require.NoError(t, err)
 		assert.Equal(t, "AGENTS.md:4: stale command; proposed diff: replace it", result.Report)
+		assert.Equal(t, []string{"claude-haiku-5-5", "claude-opus-5-6"}, result.Models)
 		assert.Contains(t, result.Output, "Permission allow rule warning")
 		calls := fixture.recorded()
 		require.Len(t, calls, 1)
@@ -143,7 +147,7 @@ func TestClaudeCodeAgentRepository(t *testing.T) {
 		assert.Equal(t, "Read,Grep,Glob", audit.argument(t, "--tools"))
 		assert.Equal(t, "Read,Grep,Glob", audit.argument(t, "--allowedTools"))
 		assert.Equal(t, "json", audit.argument(t, "--output-format"))
-		assert.Equal(t, "claude-opus-5-5", audit.argument(t, "--model"))
+		assert.Equal(t, "claude-opus-5-6", audit.argument(t, "--model"))
 		assert.Equal(t, "high", audit.argument(t, "--effort"))
 		assert.Equal(t, "7", audit.argument(t, "--max-turns"))
 		assert.Empty(t, audit.argument(t, "--setting-sources"))
@@ -204,21 +208,66 @@ func TestClaudeCodeAgentRepository(t *testing.T) {
 		}
 	})
 
+	t.Run("should name the models of an audit that failed", func(t *testing.T) {
+		t.Parallel()
+		for name, exit := range map[string]string{"unsuccessful result": "0", "non-zero exit": "1"} {
+			t.Run(name, func(t *testing.T) {
+				t.Parallel()
+				// given
+				agent := newAgentFixture(t).repository(map[string]string{
+					"AUDIT_RESULT": `{"type":"result","subtype":"error_max_turns","is_error":true,` + modelUsage + `}`,
+					"AUDIT_EXIT":   exit,
+				})
+
+				// when
+				result, err := agent.Audit(t.Context(), run(t, entities.AuditTools(), entities.AuditTools()))
+
+				// then
+				require.Error(t, err)
+				assert.Equal(t, []string{"claude-haiku-5-5", "claude-opus-5-6"}, result.Models)
+			})
+		}
+	})
+
+	t.Run("should keep the report of an audit that names no model", func(t *testing.T) {
+		t.Parallel()
+		for name, usage := range map[string]string{
+			"missing": "", "null": `,"modelUsage":null`, "empty": `,"modelUsage":{}`,
+			"list": `,"modelUsage":["claude-opus-5-6"]`, "text": `,"modelUsage":"claude-opus-5-6"`,
+		} {
+			t.Run(name, func(t *testing.T) {
+				t.Parallel()
+				// given
+				agent := newAgentFixture(t).repository(map[string]string{
+					"AUDIT_RESULT": `{"type":"result","subtype":"success","is_error":false,"result":"No findings"` + usage + `}`,
+				})
+
+				// when
+				result, err := agent.Audit(t.Context(), run(t, entities.AuditTools(), entities.AuditTools()))
+
+				// then
+				require.NoError(t, err)
+				assert.Equal(t, "No findings", result.Report)
+				assert.Empty(t, result.Models)
+			})
+		}
+	})
+
 	t.Run("should run the refresh with its grants and stream its output", func(t *testing.T) {
 		t.Parallel()
 		// given
 		fixture := newAgentFixture(t)
 		agent := fixture.repository(map[string]string{"GH_TOKEN": "fixture-token-placeholder"})
-		allowed := "Read,Grep,Glob,Edit(/README.md),Bash(chlog new:*)"
+		allowed := "Read,Grep,Glob,Edit(/README.md),Edit(/AGENTS.md)"
 
 		// when
-		result, err := agent.Refresh(t.Context(), run(t, entities.RefreshTools("Bash(chlog new:*)"), allowed))
+		result, err := agent.Refresh(t.Context(), run(t, entities.RefreshTools(), allowed))
 
 		// then
 		require.NoError(t, err)
 		calls := fixture.recorded()
 		require.Len(t, calls, 1)
-		assert.Equal(t, "Read,Grep,Glob,Edit,Write,Bash", calls[0].argument(t, "--tools"))
+		assert.Equal(t, "Read,Grep,Glob,Edit,Write", calls[0].argument(t, "--tools"))
 		assert.Equal(t, allowed, calls[0].argument(t, "--allowedTools"))
 		assert.Equal(t, "Read(//proc/**)", calls[0].argument(t, "--disallowedTools"))
 		assert.NotContains(t, calls[0].arguments, "--output-format")
@@ -235,7 +284,7 @@ func TestClaudeCodeAgentRepository(t *testing.T) {
 		agent := fixture.repository(map[string]string{"REFRESH_EXIT": "19"})
 
 		// when
-		result, err := agent.Refresh(t.Context(), run(t, entities.RefreshTools(""), "Read"))
+		result, err := agent.Refresh(t.Context(), run(t, entities.RefreshTools(), "Read"))
 
 		// then
 		require.Error(t, err)

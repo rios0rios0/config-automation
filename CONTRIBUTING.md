@@ -92,8 +92,9 @@ repositories with a fake Claude CLI and an in-memory pull-request host, on both
 providers and in each CI dialect. It covers every supported category reaching a
 single PR, the `AGENTS.md` migration and its separate rename commit, the
 instruction-file removals, the shared ignore rules (with a fake generator), no-op
-runs, tracked deletions, the changelog and secret-shape guards, failures that must
-not abort the batch, and every usage-limit wording that short-circuits a batch.
+runs, tracked deletions, changelog edits that must never reach the PR, the
+secret-shape guard, failures that must not abort the batch, and every usage-limit
+wording that short-circuits a batch.
 
 A change to `azure-devops/` can only be exercised from an Azure DevOps pipeline that
 consumes it, so run one there with its `repo` parameter set before tagging a release.

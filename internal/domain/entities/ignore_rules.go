@@ -51,13 +51,9 @@ func ignoreRulesNotes() map[IgnoreRulesOutcome]string {
 	return map[IgnoreRulesOutcome]string{
 		IgnoreRulesOff:     "",
 		IgnoreRulesCurrent: "No changes: `.gitignore` already carries the current shared ignore rules.",
-		IgnoreRulesCreated: "- Created `.gitignore` with the shared ignore rules of `rios0rios0/pipelines`" +
-			block + " This is part of the refresh: record it under `Added`, for example " +
-			"`added \\`.gitignore\\` with the shared ignore rules of \\`rios0rios0/pipelines\\``.",
+		IgnoreRulesCreated: "- Created `.gitignore` with the shared ignore rules of `rios0rios0/pipelines`" + block,
 		IgnoreRulesUpdated: "- Updated the shared ignore rules of `rios0rios0/pipelines` in `.gitignore`" +
-			block + " Every line outside the block is unchanged. This is part of the refresh: record it " +
-			"under `Changed`, for example " +
-			"`updated the shared ignore rules of \\`rios0rios0/pipelines\\` in \\`.gitignore\\``.",
+			block + " Every line outside the block is unchanged.",
 		IgnoreRulesSkipped: "- Left `.gitignore` unchanged because it is not a regular file (a symlink, " +
 			"a directory, or another file type); report it for human review.",
 	}

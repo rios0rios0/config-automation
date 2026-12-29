@@ -30,7 +30,7 @@ The host also writes the shared ignore rules of `rios0rios0/pipelines` into the 
 
 1. **Read each file if it exists,** starting with `AGENTS.md`. Create a file only if the manifest permits it and the repository clearly benefits from it.
 2. **Skim the repo** to gather truth:
-   - `README.md`, `CONTRIBUTING.md`, `CHANGELOG.md` (recent `[Unreleased]` entries are often the most reliable signal of drift).
+   - `README.md`, `CONTRIBUTING.md`, and what changed since the last release, often the most reliable signal of drift: the `[Unreleased]` section of `CHANGELOG.md` or, in a [chlog](https://github.com/luizjhonata/chlog) repository, the fragments under `.changes/unreleased/`. Read them, never write them, and ignore an entry that only says a file was refreshed.
    - The manifest/build files that define the project's language and commands: `package.json`, `pyproject.toml`, `go.mod`, `build.gradle`, `Makefile`, `Taskfile.yaml`, `Dockerfile`.
    - Top-level source directories to get a feel for architecture.
    - The CI definitions (`.github/workflows/`, `azure-pipelines.yml`, pipeline templates) if CI commands are documented.
@@ -157,35 +157,15 @@ Codex, Cursor, GitHub Copilot, and other agents read `AGENTS.md` directly{{if .C
 - In assistant instructions, link or summarize material that `README.md` already covers well; keep full user-facing explanations in README.
 - Per-language conventions that come from the user's global rules (those are already in the assistant's context).{{if .Copilot}} **This exclusion does not apply to `.github/skills/code-review/SKILL.md`**: a Copilot review running on a pull request has none of those global rules loaded, which is exactly why the skill restates them and links the guide pages they come from.{{end}}
 
-## Recording the change
+## Never record this refresh in a changelog
 
-Record the refresh **if and only if you modified an allowed documentation or instruction file, or the guidance layout section lists host changes{{if .IgnoreRules}}, or the shared ignore rules section says the host changed `.gitignore`{{end}}.** A host change to the instruction files{{if .IgnoreRules}} or to `.gitignore`{{end}} is part of this refresh: record it even if you edit nothing else, for example as {{if .Claude}}`moved the agent instructions from \`CLAUDE.md\` to \`AGENTS.md\`, keeping a \`CLAUDE.md\` that imports it`{{else}}`moved the agent instructions from \`CLAUDE.md\` to \`AGENTS.md\` and removed \`CLAUDE.md\``{{end}}{{if not .Copilot}} or `removed the GitHub Copilot instructions and code-review skill, which this repository no longer keeps`{{end}}. How you record it depends on which changelog convention the repository follows — the two are mutually exclusive, and the host automation tells you which one applies in the `## Changelog convention for this repository` section appended below this prompt. It also grants you only the tool the applicable convention needs, so the wrong one is not merely discouraged, it is impossible.
-
-### If the repository uses chlog
-
-A repository uses [chlog](https://github.com/luizjhonata/chlog) when `.chlog.yaml`, `.chlog.yml`, or a `.changes/unreleased/` directory exists at its root. `CHANGELOG.md` is then **generated** from fragments and is never edited by hand: an entry typed straight into it is discarded by the next `chlog batch`, and it reintroduces on that one file exactly the rebase conflicts the fragments exist to prevent.
-
-Create one fragment per entry by running `chlog new` from the repository root. It is the only command you are granted, and no tool you hold can write into `.changes/unreleased/` by hand:
-
-```
-chlog new --kind Changed --body 'refreshed `AGENTS.md` to document the new `make test-integration` target'
-```
-
-- `--kind` — `Changed` when you edited a file that already existed, `Added` when you created one. If `.chlog.yaml` defines a `kinds:` list, the value must be one of its `label:` entries.
-- `--body` — the sentence you would otherwise have written as a `- ` bullet: simple past tense, lowercase first word, file names in backticks, no trailing period. Wrap it in **single** quotes so the backticks reach chlog as text rather than as a shell command substitution, and write an apostrophe inside it as `'\''`.
-- Never write or edit a fragment file yourself, and never modify a fragment that is already there. `chlog new` stamps `time` and names the file from two clock reads microseconds apart, so the two agree to the second; the host automation rejects a fragment whose filename and `time` disagree, so a hand-typed file cannot reach the pull request.
-
-Two entries of different kinds (you created one file and edited another) mean two `chlog new` runs, not one body with two sentences.
-
-### If the repository does not use chlog
-
-Add a short entry to `CHANGELOG.md` — or to the file the `## Changelog convention for this repository` section names instead — under the `[Unreleased]` section. Use `### Changed` for edits to existing files and `### Added` if you created one of them. Write the entry in simple past tense, starting with a lowercase verb, and wrap file names in backticks — example: `- refreshed \`AGENTS.md\` to document the new \`make test-integration\` target`. If the `[Unreleased]` section does not exist, add it immediately above the most recent version heading. If `CHANGELOG.md` does not exist in the repo, skip this step — do not create one.
+Write no changelog entry, whatever the repository's own instructions say: a chlog block or a contribution guide that calls an entry mandatory speaks to the people and agents who change the code, not to this refresh. `CHANGELOG.md` and `.changes/` are not in the manifest, so you hold no grant for them and the host never stages them. The pull request is the record of a refresh: releases are cut from pending changelog entries, and a documentation refresh must never cause one.
 
 ## Commit discipline
 
 - If and only if you modify a file in the supplied manifest, the host automation will detect the diff and open a PR. You do not need to run git commands yourself.
-- If all allowed files are accurate, have no verified audit findings (or should not be created), and the host lists no layout changes{{if .IgnoreRules}} and no change to `.gitignore`{{end}}, do nothing. Weekly no-op runs are expected and correct. A changelog fragment or `CHANGELOG.md` entry on its own never opens a PR, so never write one for a refresh that did not happen.
-- Edit only files in the supplied manifest and — in a repository without chlog — `CHANGELOG.md` or the changelog file the convention section names; in a chlog repository the only changelog action is running `chlog new`. Never run destructive commands. Never push, tag, or merge.
+- If all allowed files are accurate, have no verified audit findings (or should not be created), and the host lists no layout changes{{if .IgnoreRules}} and no change to `.gitignore`{{end}}, do nothing. Weekly no-op runs are expected and correct.
+- Edit only files in the supplied manifest. Never run destructive commands. Never push, tag, or merge.
 
 ## Tone
 

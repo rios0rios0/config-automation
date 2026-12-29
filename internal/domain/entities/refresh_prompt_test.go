@@ -1,6 +1,7 @@
 package entities_test
 
 import (
+	"fmt"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -31,7 +32,7 @@ func TestRenderRefreshPrompt(t *testing.T) {
 		assert.NotContains(t, prompt, "refresh_scope.py")
 	})
 
-	t.Run("should drop the Copilot sections and record their removal when Copilot is off", func(t *testing.T) {
+	t.Run("should drop the Copilot sections and forbid their return when Copilot is off", func(t *testing.T) {
 		t.Parallel()
 		// given
 		parameters := entities.PromptParameters{Claude: true, GuideURL: entities.DefaultGuideURL}
@@ -46,7 +47,7 @@ func TestRenderRefreshPrompt(t *testing.T) {
 		assert.NotContains(t, prompt, "## Rules for `.github/skills/code-review/SKILL.md`")
 		assert.Contains(t, prompt, "The secret-hygiene bullet has exactly one approved wording")
 		assert.NotContains(t, prompt, "This exclusion does not apply")
-		assert.Contains(t, prompt, "removed the GitHub Copilot instructions and code-review skill")
+		assert.Contains(t, prompt, "the host removes them, so never recreate either.")
 	})
 
 	t.Run("should drop the import rule when the repository keeps no CLAUDE.md", func(t *testing.T) {
@@ -60,7 +61,7 @@ func TestRenderRefreshPrompt(t *testing.T) {
 		// then
 		require.NoError(t, err)
 		assert.NotContains(t, prompt, "Claude Code reads it through the `CLAUDE.md` import")
-		assert.Contains(t, prompt, "and removed \\`CLAUDE.md\\`")
+		assert.Contains(t, prompt, "removes the `CLAUDE.md` before you run")
 	})
 
 	t.Run("should leave the guide rule out when no guide is configured", func(t *testing.T) {
@@ -73,7 +74,7 @@ func TestRenderRefreshPrompt(t *testing.T) {
 		assert.NotContains(t, prompt, "Keep links to the development guide valid")
 	})
 
-	t.Run("should hand .gitignore to the host and ask for its record when the host keeps the ignore rules",
+	t.Run("should hand .gitignore to the host when the host keeps the ignore rules",
 		func(t *testing.T) {
 			t.Parallel()
 			// given
@@ -86,12 +87,6 @@ func TestRenderRefreshPrompt(t *testing.T) {
 			require.NoError(t, err)
 			assert.NotContains(t, prompt, "{{")
 			assert.Contains(t, prompt, "`.gitignore` is the host's: you hold no grant for it, so never edit it.")
-			assert.Contains(t, prompt, "or the shared ignore rules section says the host changed `.gitignore`.**")
-			assert.Contains(
-				t,
-				prompt,
-				"A host change to the instruction files or to `.gitignore` is part of this refresh",
-			)
 			assert.Contains(t, prompt, "the host lists no layout changes and no change to `.gitignore`, do nothing.")
 		})
 
@@ -107,26 +102,53 @@ func TestRenderRefreshPrompt(t *testing.T) {
 	})
 }
 
+func TestRefreshPromptRecordsNothing(t *testing.T) {
+	t.Parallel()
+
+	for _, claude := range []bool{true, false} {
+		for _, copilot := range []bool{true, false} {
+			for _, ignoreRules := range []bool{true, false} {
+				parameters := entities.PromptParameters{
+					Claude: claude, Copilot: copilot, IgnoreRules: ignoreRules, GuideURL: entities.DefaultGuideURL,
+				}
+				t.Run(fmt.Sprintf("should ask for no changelog entry with %+v", parameters), func(t *testing.T) {
+					t.Parallel()
+					// given / when
+					prompt, err := entities.RenderRefreshPrompt(parameters)
+
+					// then
+					require.NoError(t, err)
+					assert.Contains(t, prompt,
+						"## Never record this refresh in a changelog\n\nWrite no changelog entry")
+					assert.NotContains(t, prompt, "## Recording the change")
+					assert.NotContains(t, prompt, "Changelog convention for this repository")
+					assert.NotContains(t, prompt, "record it")
+				})
+			}
+		}
+	}
+}
+
 func TestAuditPrompt(t *testing.T) {
 	t.Parallel()
 
 	t.Run("should run the bundled audit against the import-only rule", func(t *testing.T) {
 		t.Parallel()
 		// given / when
-		prompt := entities.AuditPrompt("claude-opus-5-5", entities.ProviderGitHub.DefaultInstructionFiles())
+		prompt := entities.AuditPrompt("claude-opus-5-6", entities.ProviderGitHub.DefaultInstructionFiles())
 
 		// then
 		assert.Regexp(t, `^/checkup prompt-audit \.\n`, prompt)
 		assert.Contains(t, prompt, "only the import line `@AGENTS.md`")
 		assert.Contains(t, prompt, "and Copilot guidance")
 		assert.Contains(t, prompt, "under 200 lines")
-		assert.Contains(t, prompt, "Target model: claude-opus-5-5")
+		assert.Contains(t, prompt, "Target model: claude-opus-5-6")
 	})
 
 	t.Run("should report a remaining CLAUDE.md when the repository keeps none", func(t *testing.T) {
 		t.Parallel()
 		// given / when
-		prompt := entities.AuditPrompt("claude-opus-5-5", entities.InstructionFiles{Agents: true})
+		prompt := entities.AuditPrompt("claude-opus-5-6", entities.InstructionFiles{Agents: true})
 
 		// then
 		assert.NotContains(t, prompt, "only the import line")
@@ -145,14 +167,13 @@ func TestRefreshPrompt(t *testing.T) {
 			Existing: []string{"README.md", "packages/api/AGENTS.md"}, Creatable: []string{"AGENTS.md"},
 			Managed: []string{"packages/api/CLAUDE.md"}, Removed: []string{".github/copilot-instructions.md"},
 		}
-		repository := entities.RepositoryPrompt(
-			"Base prompt.", entities.Changelog{Mode: entities.ChangelogNone}, "No host changes.", "")
+		repository := entities.RepositoryPrompt("Base prompt.", "No host changes.", "")
 
 		// when
 		prompt := entities.RefreshPrompt(repository, scope, "AGENTS.md:4: stale command")
 
 		// then
-		assert.Regexp(t, `^Base prompt\.\n\n---\n\n## Changelog convention for this repository\n`, prompt)
+		assert.Regexp(t, `^Base prompt\.\n\n---\n\n## Guidance layout for this repository\n`, prompt)
 		assert.Contains(t, prompt, "## Guidance layout for this repository\n\nNo host changes.")
 		assert.Contains(t, prompt, "Existing files eligible for edits:\n- README.md\n- packages/api/AGENTS.md")
 		assert.Contains(t, prompt, "Files that may be created when useful:\n- AGENTS.md")
@@ -168,8 +189,7 @@ func TestRefreshPrompt(t *testing.T) {
 		note := entities.DescribeIgnoreRules(entities.IgnoreRulesReport{Outcome: entities.IgnoreRulesUpdated})
 
 		// when
-		prompt := entities.RepositoryPrompt(
-			"Base prompt.", entities.Changelog{Mode: entities.ChangelogNone}, "No host changes.", note)
+		prompt := entities.RepositoryPrompt("Base prompt.", "No host changes.", note)
 
 		// then
 		assert.Contains(t, prompt, "## Guidance layout for this repository\n\nNo host changes.\n\n"+

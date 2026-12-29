@@ -4,7 +4,7 @@
 //	refresh-docs discover --config <file> [--repo <name>] [--batch-size <n>] [--ci <dialect>]
 //	    enumerates the configured organizations into CI matrix batches
 //	refresh-docs run --config <file> [--batch <json>] [--token-env <name>] [--ci <dialect>]
-//	    refreshes one batch: clone, layout, audit, refresh, guards, pull request
+//	    refreshes one batch: clone, layout, audit, refresh, secret guard, pull request
 //	refresh-docs layout [flags] <repository>  moves a clone into the instruction-file layout
 //	refresh-docs scope [flags] <repository>   prints the manifest of paths a refresh may touch
 package main
@@ -35,9 +35,9 @@ const (
 		"or refresh-docs layout|scope [flags] <repository>"
 	fieldCommand = "subcommand"
 	// defaultModel, defaultEffort and defaultMaxTurns apply when neither a
-	// flag nor the environment sets them. Opus 5.5 runs at medium effort in
-	// Claude Code unless told otherwise.
-	defaultModel    = "claude-opus-5-5"
+	// flag nor the environment sets them. Opus 5.5 and later run at medium
+	// effort in Claude Code unless told otherwise.
+	defaultModel    = "claude-opus-5-6"
 	defaultEffort   = "high"
 	defaultMaxTurns = 50
 	// defaultBatchSize is how many repositories one matrix leg refreshes.

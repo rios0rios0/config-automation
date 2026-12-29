@@ -1,0 +1,3 @@
+kind: 'Changed'
+body: 'stopped the weekly configuration and documentation refresh from recording a changelog entry in the repositories it refreshes: AutoBump releases any repository with a pending entry, so a refresh that changed no code still ended in a release; the refresh now holds no changelog grant and no shell, stages only the files it maintains, and its pull request says that the missing entry is on purpose'
+time: '2026-12-29T19:14:00.511460092Z'
