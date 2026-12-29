@@ -78,7 +78,10 @@ skills, agents, and commands, with only `Read,Grep,Glob` available and user/proj
 settings and MCP servers disabled. It emits the report and proposed diff to the job
 log; a failed, empty, or unsuccessful JSON result stops that repository before
 editing and enters the existing batch failure handler. Git provenance is unavailable
-to the audit, so ambiguous conflicts remain findings.
+to the audit, so ambiguous conflicts remain findings. Claude Code can re-run a request
+on another model without failing, so once the agent's stream is closed one line per
+repository names the models of the result's `modelUsage`, as untrusted text, beside the
+requested one; a result without them prints `not reported` and never fails a run.
 
 The second invocation verifies audit findings and factual documentation drift in
 the exact files listed by the scope manifest. It covers root/nested `AGENTS.md`,
@@ -89,8 +92,8 @@ README, and CONTRIBUTING at the root, `.github/`, `.azuredevops/`, or `docs/`.
 Existing files only, plus the optional creation targets the instruction-file settings allow. It holds `AGENTS.md` to Claude Code's
 under-200-lines guidance. Preserve frontmatter, permissions, model pins, generated
 sections, and deliberate directory overrides. Other findings stay in the log for
-human review. Both calls use `CLAUDE_MODEL` (default `claude-opus-5-5`) and
-`CLAUDE_EFFORT` (default `high`; Opus 5.5 otherwise runs at `medium`), detach
+human review. Both calls use `CLAUDE_MODEL` (default `claude-opus-5-6`) and
+`CLAUDE_EFFORT` (default `high`; Opus 5.5 and later otherwise run at `medium`), detach
 stdin, skip the target repository's settings, hooks, and MCP servers, run with
 `--permission-mode dontAsk`, and have their own `MAX_TURNS` limit. The refresh lists
 its tools explicitly because the default Linux tool set lacks `Grep` and `Glob`.
@@ -209,7 +212,7 @@ Test files use the `_test` package suffix (external tests), `t.Parallel()` on ev
   - Never build a client on `http.DefaultClient` or a bare `http.Client{}`: they wait forever on a stalled connection. Two `harden-repos` dry runs hung that way, and a scheduled job would hang until its job timeout.
   - It never retries. A stalled call fails and is reported through the caller's own path: a listing failure stays terminal, an unreadable repository stays `audit_error`.
   - gitforge's clients (the refresh's Azure DevOps discovery and both providers' pull requests) are gitforge's own and outside it.
-- **Actions pins:** every step-level `actions/*` use is pinned to a full commit SHA with a trailing `# vX.Y.Z` comment (not a bare tag) — a security decision from `0.3.8`; do not "simplify" a SHA back to `@v6`. Keep every workflow on the same latest major (currently `actions/checkout` v6, `actions/upload-artifact` v7, `actions/setup-go` v6, `actions/setup-node` v6). When bumping, update the SHA *and* its comment across all six workflows (`repo-compliance-audit.yaml`, `config-and-docs-refresh.yaml`, `release-reconcile.yaml`, `sonar-analysis-policy.yaml`, `auto-merge-marker.yaml`, `default-branch-audit.yaml`) in the same commit. The `@anthropic-ai/claude-code` npm package is the exception: `scripts/install-refresh-tools.sh` installs it from the open npm range `>=2.1.283` so the bundled prompt-audit command is available while newer releases remain eligible. Because that range is open, the `setup-node` major has to keep up with the CLI's `engines` floor (`>=22` as of `2.1.316`): npm only warns (`EBADENGINE`) on an older Node.js and installs the CLI anyway.
+- **Actions pins:** every step-level `actions/*` use is pinned to a full commit SHA with a trailing `# vX.Y.Z` comment (not a bare tag) — a security decision from `0.3.8`; do not "simplify" a SHA back to `@v6`. Keep every workflow on the same latest major (currently `actions/checkout` v6, `actions/upload-artifact` v7, `actions/setup-go` v6, `actions/setup-node` v6). When bumping, update the SHA *and* its comment across all six workflows (`repo-compliance-audit.yaml`, `config-and-docs-refresh.yaml`, `release-reconcile.yaml`, `sonar-analysis-policy.yaml`, `auto-merge-marker.yaml`, `default-branch-audit.yaml`) in the same commit. The `@anthropic-ai/claude-code` npm package is the exception: `scripts/install-refresh-tools.sh` installs it from the open npm range `>=2.1.354`, the minimum Claude Code documents for Opus 5.6, so newer releases remain eligible, and prints the version it got, once per batch; a new default model can need a higher range. Because that range is open, the `setup-node` major has to keep up with the CLI's `engines` floor (`>=18` as of `2.1.354`): npm only warns (`EBADENGINE`) on an older Node.js and installs the CLI anyway.
 - **Go toolchain in workflows:** every `actions/setup-go` step uses `go-version-file: 'go.mod'` — never a hardcoded `go-version`. `setup-go` exports `GOTOOLCHAIN=local`, so a loose spec like `'1.26'` silently resolves to whatever patch release the runner has cached (e.g. 1.26.4) and then hard-fails every `go run` the moment `go.mod` requires a newer patch (`go 1.26.5`). Bumping `go.mod` is therefore enough; the workflows follow automatically, and so does the Azure Pipelines template, which reads the `go` directive before `GoTool@0`.
 - **Changelog discipline:** every change writes its own fragment under `.changes/unreleased/` with `chlog new --kind <Kind> --body '...'`, in the same commit. `CHANGELOG.md` is generated from the fragments at release time and is never edited by hand. Keep a Changelog kinds, simple past tense, backticks around code identifiers.
 - **Commits:** `type(SCOPE): message` in simple past tense, no trailing period. See `.claude/rules/git-flow.md` in the user's global rules.

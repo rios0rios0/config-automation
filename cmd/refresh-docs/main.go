@@ -35,9 +35,9 @@ const (
 		"or refresh-docs layout|scope [flags] <repository>"
 	fieldCommand = "subcommand"
 	// defaultModel, defaultEffort and defaultMaxTurns apply when neither a
-	// flag nor the environment sets them. Opus 5.5 runs at medium effort in
-	// Claude Code unless told otherwise.
-	defaultModel    = "claude-opus-5-5"
+	// flag nor the environment sets them. Opus 5.5 and later run at medium
+	// effort in Claude Code unless told otherwise.
+	defaultModel    = "claude-opus-5-6"
 	defaultEffort   = "high"
 	defaultMaxTurns = 50
 	// defaultBatchSize is how many repositories one matrix leg refreshes.

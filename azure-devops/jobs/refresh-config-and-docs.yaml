@@ -87,8 +87,8 @@ jobs:
       maxParallel: ${{ parameters.maxParallel }}
       matrix: $[ dependencies.discover.outputs['set_matrix.repoMatrix'] ]
     variables:
-      refreshModel: $[ coalesce(variables['CLAUDE_MODEL'], 'claude-opus-5-5') ]
-      # Opus 5.5 runs at `medium` effort in Claude Code unless told otherwise.
+      refreshModel: $[ coalesce(variables['CLAUDE_MODEL'], 'claude-opus-5-6') ]
+      # Opus 5.5 and later run at `medium` effort in Claude Code unless told otherwise.
       refreshEffort: $[ coalesce(variables['CLAUDE_EFFORT'], 'high') ]
     steps:
       - template: '../steps/refresh-tool-checkout.yaml'
@@ -101,7 +101,7 @@ jobs:
             path: 'pipelines'
             displayName: 'Checkout pipelines (the shared ignore rules)'
 
-      # Claude Code declares `engines.node >=22.0.0`; npm only warns
+      # Claude Code declares `engines.node >=18.0.0`; npm only warns
       # (EBADENGINE) below that floor, so keep this major at or above it.
       - task: 'UseNode@1'
         inputs:

@@ -11,7 +11,9 @@ import (
 // usage limit or a safeguard refusal from any other failure.
 type AgentRepository interface {
 	// Audit runs the read-only prompt audit and returns its report. A run that
-	// exits cleanly but returns no successful, non-empty report fails.
+	// exits cleanly but returns no successful, non-empty report fails. The
+	// result names the models the run used, even when it failed; one that names
+	// none is no failure.
 	Audit(ctx context.Context, run entities.AgentRun) (entities.AgentResult, error)
 
 	// Refresh runs the scoped refresh with the run's tool grants.

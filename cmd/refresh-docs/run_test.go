@@ -319,6 +319,80 @@ func TestRefreshBatch(t *testing.T) {
 	})
 }
 
+func TestRefreshBatchModels(t *testing.T) {
+	t.Parallel()
+
+	const line = "--> models the audit used (" + defaultModel + " requested): "
+
+	t.Run("should name the models each repository's audit used beside the requested one", func(t *testing.T) {
+		t.Parallel()
+		// given
+		fixture := newRefreshFixture(t)
+		fixture.repository("first", compliant(map[string]string{"README.md": original}))
+		fixture.repository("second", compliant(map[string]string{"README.md": original}))
+		fixture.agent["AUDIT_MODELS"] = `{"fixture-model-b":{"inputTokens":7},"fixture-model-a":{"inputTokens":2}}`
+
+		// when
+		run := fixture.run(nil)
+
+		// then
+		require.Equal(t, 0, run.code, run.stdout+run.stderr)
+		named := "\n" + line + `["fixture-model-a","fixture-model-b"]` + "\n"
+		assert.Equal(t, 2, strings.Count(run.stdout, named), run.stdout)
+	})
+
+	t.Run("should refresh a repository whose audit names no model", func(t *testing.T) {
+		t.Parallel()
+		// given
+		fixture := newRefreshFixture(t)
+		remote := fixture.repository("unnamed", compliant(map[string]string{"README.md": original}))
+
+		// when
+		run := fixture.run(map[string]any{"README.md": "Updated\n"})
+
+		// then
+		require.Equal(t, 0, run.code, run.stdout+run.stderr)
+		assert.Contains(t, run.stdout, "\n"+line+"not reported\n")
+		assert.Equal(t, "Updated", fixture.show(remote, "README.md"))
+	})
+
+	t.Run("should stop workflow commands while a model's name is printed", func(t *testing.T) {
+		t.Parallel()
+		// given
+		fixture := newRefreshFixture(t)
+		fixture.repository("hostile", compliant(map[string]string{"README.md": original}))
+		fixture.agent["AUDIT_MODELS"] = `{"x\n::error::injected ##[error]injected":{}}`
+
+		// when
+		run := fixture.run(nil, "--ci", dialectGitHubActions)
+
+		// then
+		require.Equal(t, 0, run.code, run.stdout+run.stderr)
+		block := regexp.MustCompile(`(?m)^::([0-9a-f]{32})::\n::stop-commands::([0-9a-f]{32})\n` +
+			regexp.QuoteMeta(line+`["x\n::error::injected ##[error]injected"]`) + `\n::([0-9a-f]{32})::$`)
+		tokens := block.FindStringSubmatch(run.stdout)
+		require.Len(t, tokens, 4, run.stdout)
+		assert.Equal(t, tokens[2], tokens[3], "the name is not inside its own stop-commands block")
+		assert.Contains(t, run.stdout, "::stop-commands::"+tokens[1]+"\n", "Claude's stream was still open")
+	})
+
+	t.Run("should defuse logging commands in a model's name on Azure Pipelines", func(t *testing.T) {
+		t.Parallel()
+		// given
+		fixture := newRefreshFixture(t)
+		fixture.repository("hostile", compliant(map[string]string{"README.md": original}))
+		fixture.agent["AUDIT_MODELS"] = `{"x\n##vso[task.complete result=Failed;]":{}}`
+
+		// when
+		run := fixture.run(nil, "--ci", dialectAzurePipelines)
+
+		// then
+		require.Equal(t, 0, run.code, run.stdout+run.stderr)
+		assert.Contains(t, run.stdout, "\n"+line+`["x\n##_vso[task.complete result=Failed;]"]`+"\n")
+		assert.NotContains(t, run.stdout, "##vso[task.complete")
+	})
+}
+
 func TestRefreshBatchArguments(t *testing.T) {
 	t.Parallel()
 

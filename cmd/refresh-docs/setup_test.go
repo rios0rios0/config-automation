@@ -34,7 +34,9 @@ for argument in "$@"; do
       echo "${FAIL_AUDIT_MESSAGE:-network error}"
       exit 23
     fi
-    echo '{"type":"result","subtype":"success","is_error":false,"result":"Audit completed; proposed corrections."}'
+    # AUDIT_MODELS is the JSON of the result's modelUsage.
+    printf '{"type":"result","subtype":"success","is_error":false,"modelUsage":%s,"result":"%s"}\n' \
+      "${AUDIT_MODELS:-null}" 'Audit completed; proposed corrections.'
     exit 0
   fi
 done

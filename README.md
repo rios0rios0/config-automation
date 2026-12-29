@@ -181,20 +181,35 @@ scope overrides remain intact; ambiguous changes stay in the report.
 `CLAUDE.md` and `AGENTS.md` files plus rules, skills, commands, and subagents. These
 are session commands, distinct from the terminal's `claude doctor` installation check.
 [Print mode supports skill invocations](https://code.claude.com/docs/en/headless).
-The workflow installs Claude Code from the `>=2.1.283` npm range on Node.js 22, the
-minimum the CLI declares.
+Both CIs install Claude Code from the `>=2.1.354` npm range, the
+[minimum for Opus 5.6](https://code.claude.com/docs/en/model-config#model-aliases), on
+Node.js 22 (the CLI declares `>=18`), and each batch logs the version it got.
 
 Both phases use the `CLAUDE_MODEL` variable (a GitHub Actions repository variable here), falling back
-to [`claude-opus-5-5`](https://platform.claude.com/docs/en/models/opus-5-5/overview),
+to [`claude-opus-5-6`](https://platform.claude.com/docs/en/models/opus-5-6/overview),
 and the `CLAUDE_EFFORT` variable (`low`, `medium`, `high`, `xhigh`, or `max`), falling
-back to `high`: Opus 5.5 otherwise runs at
+back to `high`: Opus 5.5 and later otherwise run at
 [`medium` effort](https://code.claude.com/docs/en/model-config#adjust-effort-level) in
 Claude Code. Set them with:
 
 ```bash
-gh variable set CLAUDE_MODEL -R rios0rios0/config-automation --body 'claude-opus-5-5'
+gh variable set CLAUDE_MODEL -R rios0rios0/config-automation --body 'claude-opus-5-6'
 gh variable set CLAUDE_EFFORT -R rios0rios0/config-automation --body 'high'
 ```
+
+Claude Code can
+[re-run a request on another model](https://code.claude.com/docs/en/model-config#fallback-models)
+without failing, when the requested one is unavailable or a safeguard flags the request.
+So the log names, for each repository, the models the audit's result reports:
+
+```
+--> models the audit used (claude-opus-5-6 requested): ["claude-opus-5-6"]
+```
+
+Another name in the list is a fallback or one of the CLI's own calls; a list without the
+requested model means another one did the whole audit. A result that names none is logged
+as `not reported` and fails nothing. The refresh phase prints text rather than a JSON
+result, so its models are not logged.
 
 Neither phase loads the target repository's settings, hooks, or MCP servers, and both
 run with `--permission-mode dontAsk`, so anything outside their grants is denied.

@@ -135,20 +135,20 @@ func TestAuditPrompt(t *testing.T) {
 	t.Run("should run the bundled audit against the import-only rule", func(t *testing.T) {
 		t.Parallel()
 		// given / when
-		prompt := entities.AuditPrompt("claude-opus-5-5", entities.ProviderGitHub.DefaultInstructionFiles())
+		prompt := entities.AuditPrompt("claude-opus-5-6", entities.ProviderGitHub.DefaultInstructionFiles())
 
 		// then
 		assert.Regexp(t, `^/checkup prompt-audit \.\n`, prompt)
 		assert.Contains(t, prompt, "only the import line `@AGENTS.md`")
 		assert.Contains(t, prompt, "and Copilot guidance")
 		assert.Contains(t, prompt, "under 200 lines")
-		assert.Contains(t, prompt, "Target model: claude-opus-5-5")
+		assert.Contains(t, prompt, "Target model: claude-opus-5-6")
 	})
 
 	t.Run("should report a remaining CLAUDE.md when the repository keeps none", func(t *testing.T) {
 		t.Parallel()
 		// given / when
-		prompt := entities.AuditPrompt("claude-opus-5-5", entities.InstructionFiles{Agents: true})
+		prompt := entities.AuditPrompt("claude-opus-5-6", entities.InstructionFiles{Agents: true})
 
 		// then
 		assert.NotContains(t, prompt, "only the import line")

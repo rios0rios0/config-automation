@@ -49,11 +49,13 @@ allow; a one-line `CLAUDE.md` is never granted.
 It holds `AGENTS.md` to Claude Code's under-200-lines guidance. Preserve frontmatter,
 permissions, model pins, generated sections, and deliberate directory overrides.
 Other findings stay in the log for human review. Both calls use
-`CLAUDE_MODEL` (default `claude-opus-5-5`) and `CLAUDE_EFFORT` (default
-`high`; Opus 5.5 otherwise runs at `medium`), detach stdin, skip the target
+`CLAUDE_MODEL` (default `claude-opus-5-6`) and `CLAUDE_EFFORT` (default
+`high`; Opus 5.5 and later otherwise run at `medium`), detach stdin, skip the target
 repository's settings, hooks, and MCP servers, run with `--permission-mode dontAsk`,
 and have their own `MAX_TURNS` limit. The audit's JSON is read from stdout alone and
-must be a successful, non-empty result before the refresh runs. The refresh lists its tools explicitly because
+must be a successful, non-empty result before the refresh runs; the models of its
+`modelUsage` are logged once per repository as untrusted text, and a result without
+them never fails a run. The refresh lists its tools explicitly because
 the default Linux tool set lacks `Grep` and `Glob`.
 
 ## Architecture
@@ -157,7 +159,7 @@ Workflow secrets: one `rios0rios0-bot` token per owner shared by the three GitHu
 - **YAML files** — `.yaml` (never `.yml`); single-quote string values except where variable interpolation requires double quotes; never quote booleans or numbers.
 - **Commits** — `type(SCOPE): message` in simple past tense, no trailing period. See `.claude/rules/git-flow.md` in the user's global rules.
 - **Changelog** — every change writes its own fragment under `.changes/unreleased/` with `chlog new --kind <Kind> --body '...'`, in the same commit; `CHANGELOG.md` is generated from them and is never edited by hand. Keep a Changelog kinds. Proper nouns capitalized (GitHub, Go, Docker), code identifiers in backticks, versions in backticks.
-- **Actions pins** — every step-level `actions/*` use is pinned to a full commit SHA with a trailing `# vX.Y.Z` comment, never a bare tag (a security decision from `0.3.8`; do not revert a SHA to `@v6`). Keep every workflow on the same latest major: `actions/checkout` v6, `actions/upload-artifact` v7, `actions/setup-go` v6, `actions/setup-node` v6. When bumping, update the SHA and its comment across all five scheduled workflows (`repo-compliance-audit.yaml`, `config-and-docs-refresh.yaml`, `release-reconcile.yaml`, `sonar-analysis-policy.yaml`, `auto-merge-marker.yaml`) in the same commit. The `@anthropic-ai/claude-code` npm package is the exception — installed from the open npm range `>=2.1.283`, so the `setup-node` major has to keep up with the CLI's `engines` floor (`>=22` as of `2.1.316`); npm only warns (`EBADENGINE`) on an older Node.js.
+- **Actions pins** — every step-level `actions/*` use is pinned to a full commit SHA with a trailing `# vX.Y.Z` comment, never a bare tag (a security decision from `0.3.8`; do not revert a SHA to `@v6`). Keep every workflow on the same latest major: `actions/checkout` v6, `actions/upload-artifact` v7, `actions/setup-go` v6, `actions/setup-node` v6. When bumping, update the SHA and its comment across all five scheduled workflows (`repo-compliance-audit.yaml`, `config-and-docs-refresh.yaml`, `release-reconcile.yaml`, `sonar-analysis-policy.yaml`, `auto-merge-marker.yaml`) in the same commit. The `@anthropic-ai/claude-code` npm package is the exception — installed from the open npm range `>=2.1.354`, the minimum Claude Code documents for Opus 5.6, so the `setup-node` major has to keep up with the CLI's `engines` floor (`>=18` as of `2.1.354`); npm only warns (`EBADENGINE`) on an older Node.js.
 - **Go toolchain** — every `actions/setup-go` step uses `go-version-file: 'go.mod'`, never a hardcoded `go-version`. `setup-go` exports `GOTOOLCHAIN=local`, so a loose spec like `'1.26'` resolves to whatever patch release the runner cached and then hard-fails every `go run` once `go.mod` requires a newer patch. Bumping `go.mod` is enough; the workflows follow.
 
 ## When Editing the Policy

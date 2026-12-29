@@ -24,10 +24,13 @@ type AgentRun struct {
 }
 
 // AgentResult is what a phase printed, kept whole so a failure can be
-// classified, and for the audit the report it returned.
+// classified, and for the audit the report it returned and the names of the
+// models its result says it used, sorted. The names are the agent's output, so
+// untrusted text, and there are none when the result gives none.
 type AgentResult struct {
 	Output string
 	Report string
+	Models []string
 }
 
 // AuditTools is the tool list of the read-only audit.

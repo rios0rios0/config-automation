@@ -80,10 +80,11 @@ type RefreshRepositoriesInput struct {
 }
 
 // RefreshRepositoriesListeners receives the progress of a batch. Notices are
-// text the host wrote; untrusted notices carry repository-controlled text,
-// such as a path or git's own output, which the caller must not let act as a
-// CI command. A warning is shown as an annotation. The agent's own output
-// streams between OnAgentStarted and OnAgentFinished.
+// text the host wrote; untrusted notices carry text it did not write, such as
+// a repository's path, git's own output, or the model names the agent reports,
+// which the caller must not let act as a CI command. A warning is shown as an
+// annotation. The agent's own output streams between OnAgentStarted and
+// OnAgentFinished.
 type RefreshRepositoriesListeners struct {
 	OnStarted         func(index, total int, target string)
 	OnQuotaSkipped    func(index, total int, target string)
@@ -309,18 +310,21 @@ func (r *repositoryRefresh) discoverScope(ctx context.Context) bool {
 
 // runAgent runs the read-only audit and then the scoped refresh. A failure is
 // classified only after the agent's stream ends, so its annotation is never
-// swallowed by a CI's stop-commands.
+// swallowed by a CI's stop-commands; the models are named after it too.
 func (r *repositoryRefresh) runAgent(ctx context.Context) bool {
 	result, err := r.runAgentPhases(ctx)
+	r.nameModels(result.Models)
 	if err == nil {
 		return true
 	}
 	return r.agentFailed(result.Output, err)
 }
 
-// runAgentPhases runs both phases between the agent listeners. The stream is
-// closed however the phases end, a panic included: left open, a CI's
-// stop-commands would swallow every annotation the rest of the batch prints.
+// runAgentPhases runs both phases between the agent listeners and returns the
+// last one's result, with the models the audit used: the refresh reports none.
+// The stream is closed however the phases end, a panic included: left open, a
+// CI's stop-commands would swallow every annotation the rest of the batch
+// prints.
 func (r *repositoryRefresh) runAgentPhases(ctx context.Context) (entities.AgentResult, error) {
 	settings := r.batch.input.Settings
 	listeners := r.batch.listeners
@@ -333,6 +337,7 @@ func (r *repositoryRefresh) runAgentPhases(ctx context.Context) (entities.AgentR
 	defer listeners.OnAgentFinished()
 	listeners.OnNotice("--> prompt audit (read-only)")
 	result, err := r.batch.command.agent.Audit(ctx, audit)
+	models := result.Models
 	if err == nil {
 		listeners.OnNotice("--> refresh guidance from verified findings")
 		prompt := entities.RepositoryPrompt(r.batch.basePrompt, r.layout.Note,
@@ -343,7 +348,19 @@ func (r *repositoryRefresh) runAgentPhases(ctx context.Context) (entities.AgentR
 			Tools: entities.RefreshTools(), AllowedTools: entities.RefreshAllowedTools(r.scope),
 		})
 	}
+	result.Models = models
 	return result, err
+}
+
+// nameModels says which models the audit used, beside the one it requested,
+// because Claude Code can re-run a request on another model without failing.
+func (r *repositoryRefresh) nameModels(models []string) {
+	used := "not reported"
+	if len(models) > 0 {
+		used = quoted(models)
+	}
+	r.batch.listeners.OnUntrustedNotice(fmt.Sprintf("--> models the audit used (%s requested): %s",
+		r.batch.input.Settings.Model, used))
 }
 
 // agentFailed records a failed Claude phase by what its output says.
@@ -501,12 +518,12 @@ func (r *repositoryRefresh) openPullRequest(ctx context.Context) bool {
 	return true
 }
 
-// quoted renders a repository-controlled path as a JSON string, so a line
-// break or a quote in it cannot change the shape of the message.
-func quoted(path string) string {
-	encoded, err := json.Marshal(path)
+// quoted renders untrusted text, one string or a list of them, as JSON, so a
+// line break or a quote in it cannot change the shape of the message.
+func quoted[T string | []string](text T) string {
+	encoded, err := json.Marshal(text)
 	if err != nil {
-		return fmt.Sprintf("%q", path)
+		return fmt.Sprintf("%q", text)
 	}
 	return string(encoded)
 }
