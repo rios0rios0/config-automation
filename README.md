@@ -8,7 +8,7 @@
         <img src="https://img.shields.io/github/actions/workflow/status/rios0rios0/config-automation/repo-compliance-audit.yaml?branch=main&style=for-the-badge&logo=github&label=compliance" alt="Compliance Audit Status"/></a>
 </p>
 
-Scheduled GitHub Actions workflows that keep every repository under [`rios0rios0`](https://github.com/rios0rios0), [`medhub-life`](https://github.com/medhub-life), and [`prefy`](https://github.com/prefy) compliant with shared hardening policy and in sync with the team's configuration and documentation files.
+Scheduled GitHub Actions workflows that keep every repository under [`rios0rios0`](https://github.com/rios0rios0), [`medhub-life`](https://github.com/medhub-life), and [`municip`](https://github.com/municip) compliant with shared hardening policy and in sync with the team's configuration and documentation files.
 
 The CLI takes its owners from the `HARDEN_OWNER` environment variable, a comma-separated list. The workflows do **not** pass all owners at once: each workflow fans out into jobs that each carry a single owner and only that owner's own token (one job per owner for the audit and reconciliation, per-owner batches for the refresh), since an organization's fine-grained PAT is bound to that one owner. Adding an organization means adding a matrix entry and its secret — no code change needed. Because repository names are only unique within one owner, reports, snapshots, and diffs key on the `owner/name` slug.
 
@@ -32,13 +32,17 @@ the Claude Code token, the SonarQube Cloud token and the commit-signing key are 
 |---------------------------|---------------|--------------------------------------------------------------------------------------------------|
 | `PERSONAL_ACCESS_TOKEN`   | `rios0rios0`  | `rios0rios0-bot`'s **classic** PAT: refreshes and reconciles every repository of this owner, and turns auto-merge on. |
 | `MEDHUB_ACCESS_TOKEN`     | `medhub-life` | `rios0rios0-bot`'s fine-grained PAT: the same, for `medhub-life`.                                |
-| `PREFY_ACCESS_TOKEN`      | `prefy`       | `rios0rios0-bot`'s fine-grained PAT: the same, for `prefy`.                                      |
+| `MUNICIP_ACCESS_TOKEN`    | `municip`     | `rios0rios0-bot`'s fine-grained PAT: the same, for `municip`.                                    |
 | `AUDIT_PERSONAL_TOKEN`    | `rios0rios0`  | The owner's own read-only fine-grained PAT: the daily compliance and default-branch audits.      |
 | `AUDIT_MEDHUB_TOKEN`      | `medhub-life` | The same, for `medhub-life`, from one of its administrators.                                     |
-| `AUDIT_PREFY_TOKEN`       | `prefy`       | The same, for `prefy`, from one of its administrators.                                           |
+| `AUDIT_MUNICIP_TOKEN`     | `municip`     | The same, for `municip`, from one of its administrators.                                         |
 | `SSH_SIGNING_KEY`         | —             | Optional: `rios0rios0-bot`'s SSH signing key, which signs the refresh commits.                   |
 | `CLAUDE_CODE_OAUTH_TOKEN` | —             | Authenticates the Claude Code CLI during the refresh.                                            |
 | `SONAR_TOKEN`             | —             | SonarQube Cloud **user** token for the daily analysis policy (see below).                        |
+
+The organization `municip` was called `prefy`. Until `MUNICIP_ACCESS_TOKEN` and `AUDIT_MUNICIP_TOKEN`
+exist, the workflows read `PREFY_ACCESS_TOKEN` and `AUDIT_PREFY_TOKEN` in their place. Set the new ones,
+delete the old ones, and then take the old names out of the workflows and this paragraph out of here.
 
 The three bot token names are also used by [`autobump-automation`](https://github.com/rios0rios0/autobump-automation)
 and [`autoupdate-automation`](https://github.com/rios0rios0/autoupdate-automation), so one bot token
@@ -53,7 +57,7 @@ not start the delivery workflow.
   the bot's own access: keep the bot a Write collaborator, never an admin.
 - **Each organization** takes a fine-grained PAT of `rios0rios0-bot` whose resource owner is that
   organization, scoped to all of its repositories. Its lifetime must be **366 days or less**:
-  `medhub-life` and `prefy` reject longer-lived fine-grained tokens with `403 ... forbids access via
+  `medhub-life` and `municip` reject longer-lived fine-grained tokens with `403 ... forbids access via
   a fine-grained personal access tokens if the token's lifetime is greater than 366 days`.
 
 The audit reads what only a repository administrator can — branch protection, rulesets,
@@ -70,7 +74,7 @@ owner's repositories, lasting 366 days or less, and read-only:
 - `Code scanning alerts: read`, for the code scanning check: a repository's analyses
   (`GET /repos/{owner}/{repo}/code-scanning/analyses`), which GitHub refuses without it even on a
   public repository. Only `rios0rios0`'s token needs it: the check covers public repositories, and
-  `medhub-life` and `prefy` have none.
+  `medhub-life` and `municip` have none.
 - `Contents: read` and `Pull requests: read`, for the default-branch audit: the default branch's
   history, and the pull requests merged into it.
 
@@ -97,10 +101,10 @@ Set them with:
 ```bash
 gh secret set PERSONAL_ACCESS_TOKEN -R rios0rios0/config-automation
 gh secret set MEDHUB_ACCESS_TOKEN -R rios0rios0/config-automation
-gh secret set PREFY_ACCESS_TOKEN -R rios0rios0/config-automation
+gh secret set MUNICIP_ACCESS_TOKEN -R rios0rios0/config-automation
 gh secret set AUDIT_PERSONAL_TOKEN -R rios0rios0/config-automation
 gh secret set AUDIT_MEDHUB_TOKEN -R rios0rios0/config-automation
-gh secret set AUDIT_PREFY_TOKEN -R rios0rios0/config-automation
+gh secret set AUDIT_MUNICIP_TOKEN -R rios0rios0/config-automation
 gh secret set CLAUDE_CODE_OAUTH_TOKEN -R rios0rios0/config-automation
 gh secret set SONAR_TOKEN -R rios0rios0/config-automation
 ```
@@ -363,7 +367,7 @@ What the marker does and does not do:
 - **It marks a pull request once.** A pull request whose auto-merge was ever turned on or off, by
   anyone, is left alone, so turning auto-merge off on one pull request is never undone.
 - **Public repositories only.** GitHub Free offers auto-merge on public repositories only, so
-  private ones are skipped, and `medhub-life` and `prefy`, which hold only private ones, have no leg.
+  private ones are skipped, and `medhub-life` and `municip`, which hold only private ones, have no leg.
   Forks, archived repositories, drafts, repositories that do not allow auto-merge, and pull requests
   into any branch other than the default one (a chain is merged in order, by hand) are skipped too.
 - **Only where CI is required.** Auto-merge waits only for what the branch rules require, so where no
@@ -387,7 +391,7 @@ request GitHub refuses to mark is logged with GitHub's reason and the run goes o
 ### The default-branch audit
 
 `.github/workflows/default-branch-audit.yaml` runs `go run ./cmd/audit-default-branches` daily at
-05:30 UTC for each owner (`rios0rios0`, `medhub-life`, `prefy`), over every private, non-fork,
+05:30 UTC for each owner (`rios0rios0`, `medhub-life`, `municip`), over every private, non-fork,
 non-archived repository. GitHub Free gives private repositories no branch protection and no
 ruleset, so nothing stops `rios0rios0-bot`, which has write access on all of them, from pushing to a
 default branch or merging into one. The audit is the detection that stands in for that protection:
@@ -531,22 +535,22 @@ Locally, the CLI supports the full phase model:
 
 ```bash
 # Audit-only (read-only, writes /tmp/gh_hardening_audit_before.json)
-HARDEN_OWNER=rios0rios0,medhub-life,prefy go run ./cmd/harden-repos --phase 1
+HARDEN_OWNER=rios0rios0,medhub-life,municip go run ./cmd/harden-repos --phase 1
 
 # Apply phases locally (mutates). --repo matches the bare name in every
 # configured owner, so narrow HARDEN_OWNER when a name is not unique.
-HARDEN_OWNER=rios0rios0,medhub-life,prefy go run ./cmd/harden-repos --phase 2 --repo <name>
-HARDEN_OWNER=rios0rios0,medhub-life,prefy go run ./cmd/harden-repos --phase 3 --repo <name>
-HARDEN_OWNER=rios0rios0,medhub-life,prefy go run ./cmd/harden-repos --phase 4 --repo <name>
+HARDEN_OWNER=rios0rios0,medhub-life,municip go run ./cmd/harden-repos --phase 2 --repo <name>
+HARDEN_OWNER=rios0rios0,medhub-life,municip go run ./cmd/harden-repos --phase 3 --repo <name>
+HARDEN_OWNER=rios0rios0,medhub-life,municip go run ./cmd/harden-repos --phase 4 --repo <name>
 
 # Preview every phase without mutating anything
-HARDEN_OWNER=rios0rios0,medhub-life,prefy go run ./cmd/harden-repos --dry-run
+HARDEN_OWNER=rios0rios0,medhub-life,municip go run ./cmd/harden-repos --dry-run
 
 # List the non-fork non-archived repos as JSON (the release reconciliation's matrix)
-HARDEN_OWNER=rios0rios0,medhub-life,prefy go run ./cmd/harden-repos --list-json
+HARDEN_OWNER=rios0rios0,medhub-life,municip go run ./cmd/harden-repos --list-json
 
 # Re-audit and diff against the before snapshot
-HARDEN_OWNER=rios0rios0,medhub-life,prefy go run ./cmd/harden-repos --phase 5
+HARDEN_OWNER=rios0rios0,medhub-life,municip go run ./cmd/harden-repos --phase 5
 
 # Apply the SonarQube Cloud analysis policy (needs SONAR_TOKEN to mutate;
 # --dry-run reports what would change and works without a credential)

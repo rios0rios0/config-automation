@@ -75,7 +75,7 @@ func TestReportComplianceChangesCommand(t *testing.T) {
 		// gets diffed against the other's and a phantom has_wiki change is
 		// reported for a fleet that did not drift at all.
 		mine := auditForOwnedRepo("rios0rios0", false)
-		theirs := auditForOwnedRepo("prefy", true)
+		theirs := auditForOwnedRepo("municip", true)
 		command := commands.NewReportComplianceChangesCommand()
 
 		var diffs []commands.ComplianceDiff
@@ -98,8 +98,8 @@ func TestReportComplianceChangesCommand(t *testing.T) {
 		t.Parallel()
 		// given
 		mine := auditForOwnedRepo("rios0rios0", false)
-		theirsBefore := auditForOwnedRepo("prefy", false)
-		theirsAfter := auditForOwnedRepo("prefy", true)
+		theirsBefore := auditForOwnedRepo("municip", false)
+		theirsAfter := auditForOwnedRepo("municip", true)
 		command := commands.NewReportComplianceChangesCommand()
 
 		var diffs []commands.ComplianceDiff
@@ -115,7 +115,7 @@ func TestReportComplianceChangesCommand(t *testing.T) {
 
 		// then
 		require.Len(t, diffs, 1)
-		assert.Equal(t, "prefy/guide", diffs[0].Repository)
+		assert.Equal(t, "municip/guide", diffs[0].Repository)
 		assert.Equal(t, "has_wiki", diffs[0].Field)
 		assert.Equal(t, 1, reposChanged)
 	})

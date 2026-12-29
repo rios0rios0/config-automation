@@ -57,13 +57,13 @@ jobs:
           # version above that tag is still pushed, as this job exists to do: iac's `0.4.0` of
           # 2026-11-02 was one, its newest version at the time.
           - name: 'medhub-life'
-          - name: 'prefy'
+          - name: 'municip'
     env:
       # `rios0rios0-bot`'s token for this job's owner — it lists the repos and pushes the
       # recovery tags. For `rios0rios0` it is a classic PAT (`repo`, `workflow`), because a
       # fine-grained PAT cannot reach a personal account's repositories when its user is
       # only a collaborator there; for an organization it is a fine-grained PAT with
-      # Contents: write, whose lifetime must be 366 days or less (`medhub-life` and `prefy`
+      # Contents: write, whose lifetime must be 366 days or less (`medhub-life` and `municip`
       # reject longer-lived fine-grained tokens with a 403). It MUST be a PAT, not the
       # ephemeral GITHUB_TOKEN: a tag pushed with GITHUB_TOKEN does not start the delivery
       # workflow, so the release would not be re-cut. Each secret is named, one line per
@@ -73,7 +73,7 @@ jobs:
         ${{ case(
           matrix.owner.name == 'rios0rios0', secrets.PERSONAL_ACCESS_TOKEN || secrets.GITHUB_TOKEN,
           matrix.owner.name == 'medhub-life', secrets.MEDHUB_ACCESS_TOKEN || secrets.GITHUB_TOKEN,
-          matrix.owner.name == 'prefy', secrets.PREFY_ACCESS_TOKEN || secrets.GITHUB_TOKEN,
+          matrix.owner.name == 'municip', secrets.MUNICIP_ACCESS_TOKEN || secrets.PREFY_ACCESS_TOKEN || secrets.GITHUB_TOKEN,
           ''
         ) }}
       # This job reconciles exactly one owner; the fan-out lives in the matrix above.

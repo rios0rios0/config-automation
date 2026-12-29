@@ -46,7 +46,7 @@ jobs:
       # 403 "Insufficient privileges" instead.
       SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
       # Unlike the GitHub workflows this one does not fan out per owner:
-      # `medhub-life` and `prefy` have no SonarQube Cloud organization, so a
+      # `medhub-life` and `municip` have no SonarQube Cloud organization, so a
       # matrix leg for them would only ever return "No organization for key".
       SONAR_ORGANIZATION: 'rios0rios0'
     steps:
