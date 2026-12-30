@@ -581,7 +581,7 @@ config-automation/
 │   │   ├── doubles/repositories/   # in-memory doubles preferred over mocks per the test rules
 │   │   └── fixtures/               # refresh paths shared by the scope and batch tests
 │   └── scripts/                    # Go tests that run the release reconciliation's shell
-├── .github/workflows/              # five scheduled workflows that run these CLIs
+├── .github/workflows/              # six scheduled workflows that run these CLIs
 ├── azure-devops/                   # jobs template that runs the refresh on Azure Pipelines
 ├── .config-automation.yaml         # the organizations the GitHub refresh walks
 └── scripts/
