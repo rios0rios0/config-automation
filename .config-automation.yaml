@@ -16,9 +16,9 @@ providers:
     organizations: ['medhub-life']
     credential: 'MEDHUB_ACCESS_TOKEN'
   - type: 'github'
-    token: '${PREFY_ACCESS_TOKEN}'
-    organizations: ['prefy']
-    credential: 'PREFY_ACCESS_TOKEN'
+    token: '${MUNICIP_ACCESS_TOKEN}'
+    organizations: ['municip']
+    credential: 'MUNICIP_ACCESS_TOKEN'
 
 refresh:
   git:

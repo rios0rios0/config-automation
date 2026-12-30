@@ -66,14 +66,14 @@ jobs:
       # organization, which reaches that one owner only. An owner it cannot
       # reach is reported and the rest are still batched; the `verify` job
       # below then turns the run red. Every fine-grained token's lifetime must
-      # be 366 days or less: `medhub-life` and `prefy` reject longer-lived ones
+      # be 366 days or less: `medhub-life` and `municip` reject longer-lived ones
       # with a 403. The tokens live in this step only, out of checkout and setup.
       - name: 'Discover'
         id: 'discover'
         env:
           PERSONAL_ACCESS_TOKEN: ${{ secrets.PERSONAL_ACCESS_TOKEN }}
           MEDHUB_ACCESS_TOKEN: ${{ secrets.MEDHUB_ACCESS_TOKEN }}
-          PREFY_ACCESS_TOKEN: ${{ secrets.PREFY_ACCESS_TOKEN }}
+          MUNICIP_ACCESS_TOKEN: ${{ secrets.MUNICIP_ACCESS_TOKEN || secrets.PREFY_ACCESS_TOKEN }}
           REPO_INPUT: ${{ inputs.repo }}
           BATCH_SIZE: ${{ inputs.batch_size || 10 }}
         run: |
@@ -190,7 +190,7 @@ jobs:
             ${{ case(
               matrix.batch.credential == 'PERSONAL_ACCESS_TOKEN', secrets.PERSONAL_ACCESS_TOKEN,
               matrix.batch.credential == 'MEDHUB_ACCESS_TOKEN', secrets.MEDHUB_ACCESS_TOKEN,
-              matrix.batch.credential == 'PREFY_ACCESS_TOKEN', secrets.PREFY_ACCESS_TOKEN,
+              matrix.batch.credential == 'MUNICIP_ACCESS_TOKEN', secrets.MUNICIP_ACCESS_TOKEN || secrets.PREFY_ACCESS_TOKEN,
               ''
             ) }}
           CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}

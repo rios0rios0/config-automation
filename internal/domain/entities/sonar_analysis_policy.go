@@ -3,7 +3,7 @@ package entities
 // DesiredSonarOrganization is the SonarQube Cloud organization the
 // policy is applied to when SONAR_ORGANIZATION is unset. Only
 // `rios0rios0` has a SonarQube Cloud organization today; `medhub-life`
-// and `prefy` have none, so — unlike the GitHub phases — this mode does
+// and `municip` have none, so — unlike the GitHub phases — this mode does
 // not fan out per owner.
 const DesiredSonarOrganization = "rios0rios0"
 

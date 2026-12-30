@@ -52,61 +52,61 @@ func TestParseOwners(t *testing.T) {
 	t.Run("should split every owner when the variable names several", func(t *testing.T) {
 		t.Parallel()
 		// given
-		raw := "rios0rios0,medhub-life,prefy"
+		raw := "rios0rios0,medhub-life,municip"
 
 		// when
 		owners := parseOwners(raw)
 
 		// then
-		assert.Equal(t, []string{"rios0rios0", "medhub-life", "prefy"}, owners)
+		assert.Equal(t, []string{"rios0rios0", "medhub-life", "municip"}, owners)
 	})
 
 	t.Run("should trim surrounding whitespace when the list is spaced out", func(t *testing.T) {
 		t.Parallel()
 		// given
-		raw := " rios0rios0 , medhub-life ,\tprefy "
+		raw := " rios0rios0 , medhub-life ,\tmunicip "
 
 		// when
 		owners := parseOwners(raw)
 
 		// then
-		assert.Equal(t, []string{"rios0rios0", "medhub-life", "prefy"}, owners)
+		assert.Equal(t, []string{"rios0rios0", "medhub-life", "municip"}, owners)
 	})
 
 	t.Run("should drop blank entries when the list has empty slots", func(t *testing.T) {
 		t.Parallel()
 		// given
-		raw := "rios0rios0,,prefy,"
+		raw := "rios0rios0,,municip,"
 
 		// when
 		owners := parseOwners(raw)
 
 		// then
-		assert.Equal(t, []string{"rios0rios0", "prefy"}, owners)
+		assert.Equal(t, []string{"rios0rios0", "municip"}, owners)
 	})
 
 	t.Run("should collapse duplicates when the same owner is listed twice", func(t *testing.T) {
 		t.Parallel()
 		// given
-		raw := "rios0rios0,prefy,rios0rios0"
+		raw := "rios0rios0,municip,rios0rios0"
 
 		// when
 		owners := parseOwners(raw)
 
 		// then
-		assert.Equal(t, []string{"rios0rios0", "prefy"}, owners)
+		assert.Equal(t, []string{"rios0rios0", "municip"}, owners)
 	})
 
 	t.Run("should preserve the caller's ordering when the list is not alphabetical", func(t *testing.T) {
 		t.Parallel()
 		// given
-		raw := "prefy,rios0rios0,medhub-life"
+		raw := "municip,rios0rios0,medhub-life"
 
 		// when
 		owners := parseOwners(raw)
 
 		// then
-		assert.Equal(t, []string{"prefy", "rios0rios0", "medhub-life"}, owners)
+		assert.Equal(t, []string{"municip", "rios0rios0", "medhub-life"}, owners)
 	})
 }
 
@@ -121,8 +121,8 @@ func TestFlattenAudits(t *testing.T) {
 				auditFor("rios0rios0", "autobump"),
 				auditFor("rios0rios0", "guide"),
 			}},
-			{Owner: "prefy", Audits: []entities.AuditResult{
-				auditFor("prefy", "guide"),
+			{Owner: "municip", Audits: []entities.AuditResult{
+				auditFor("municip", "guide"),
 			}},
 		}
 
@@ -133,7 +133,7 @@ func TestFlattenAudits(t *testing.T) {
 		assert.Equal(t, []string{
 			"rios0rios0/autobump",
 			"rios0rios0/guide",
-			"prefy/guide",
+			"municip/guide",
 		}, qualifiedNames(flat))
 	})
 
@@ -142,7 +142,7 @@ func TestFlattenAudits(t *testing.T) {
 		// given
 		grouped := []ownerAudits{
 			{Owner: "rios0rios0", Audits: nil},
-			{Owner: "prefy", Audits: []entities.AuditResult{}},
+			{Owner: "municip", Audits: []entities.AuditResult{}},
 		}
 
 		// when
@@ -294,9 +294,9 @@ func TestAuditFailures(t *testing.T) {
 				auditFor("rios0rios0", "autobump"),
 				failedAuditFor("rios0rios0", "guide"),
 			}},
-			{Owner: "prefy", Audits: []entities.AuditResult{
-				failedAuditFor("prefy", "frontend"),
-				auditFor("prefy", "backend"),
+			{Owner: "municip", Audits: []entities.AuditResult{
+				failedAuditFor("municip", "frontend"),
+				auditFor("municip", "backend"),
 			}},
 		}
 
@@ -304,7 +304,7 @@ func TestAuditFailures(t *testing.T) {
 		failed := auditFailures(grouped)
 
 		// then
-		assert.Equal(t, []string{"rios0rios0/guide", "prefy/frontend"}, qualifiedNames(failed))
+		assert.Equal(t, []string{"rios0rios0/guide", "municip/frontend"}, qualifiedNames(failed))
 	})
 
 	t.Run("should return an empty slice when every audit completed", func(t *testing.T) {
@@ -344,13 +344,13 @@ func TestMissingFromSnapshot(t *testing.T) {
 			t.Parallel()
 			// given
 			before := []entities.AuditResult{auditFor("medhub-life", "frontend")}
-			after := []entities.AuditResult{auditFor("prefy", "frontend")}
+			after := []entities.AuditResult{auditFor("municip", "frontend")}
 
 			// when
 			missing := missingFromSnapshot(before, after)
 
 			// then
-			assert.Equal(t, []string{"prefy/frontend"}, missing)
+			assert.Equal(t, []string{"municip/frontend"}, missing)
 		},
 	)
 

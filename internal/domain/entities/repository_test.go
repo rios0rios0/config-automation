@@ -40,7 +40,7 @@ func TestRepositoryQualifiedName(t *testing.T) {
 		t.Parallel()
 		// given
 		mine := builders.NewRepositoryBuilder().WithOwner("rios0rios0").WithName("guide").Build()
-		theirs := builders.NewRepositoryBuilder().WithOwner("prefy").WithName("guide").Build()
+		theirs := builders.NewRepositoryBuilder().WithOwner("municip").WithName("guide").Build()
 
 		// when
 		mineQualified := mine.QualifiedName()

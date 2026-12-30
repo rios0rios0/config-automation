@@ -5,7 +5,7 @@ description: "Review pull requests and diffs in config-automation — the schedu
 
 # Code review — `config-automation`
 
-`config-automation` audits and hardens every repository of `rios0rios0`, `medhub-life`, and `prefy` on a schedule, refreshes their AI-assistant docs, and reconciles missing releases. A policy change here propagates to every repository on the next run, so the blast radius of a wrong edit is the whole estate.
+`config-automation` audits and hardens every repository of `rios0rios0`, `medhub-life`, and `municip` on a schedule, refreshes their AI-assistant docs, and reconciles missing releases. A policy change here propagates to every repository on the next run, so the blast radius of a wrong edit is the whole estate.
 
 ## When to use this skill
 
@@ -102,7 +102,7 @@ them before the generic ones.
 
 ```bash
 make build && make lint && make test && make sast
-HARDEN_OWNER=rios0rios0,medhub-life,prefy go run ./cmd/harden-repos --dry-run
+HARDEN_OWNER=rios0rios0,medhub-life,municip go run ./cmd/harden-repos --dry-run
 HARDEN_OWNER=rios0rios0 go run ./cmd/harden-repos --phase 1
 go run ./cmd/harden-repos --sonar-policy --dry-run   # preview the SonarQube Cloud analysis policy; needs no credential
 go test -run TestAuditRepositoriesCommand ./internal/domain/commands/

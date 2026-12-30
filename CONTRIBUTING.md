@@ -30,7 +30,7 @@ development practices, refer to the **[Development Guide](https://github.com/rio
    ```
 5. If your change touches `cmd/harden-repos/`, also run a single-repo audit against a safe target:
    ```bash
-   HARDEN_OWNER=rios0rios0,medhub-life,prefy go run ./cmd/harden-repos --phase 1 --repo autobump
+   HARDEN_OWNER=rios0rios0,medhub-life,municip go run ./cmd/harden-repos --phase 1 --repo autobump
    ```
 6. Add a changelog fragment — never edit `CHANGELOG.md`, which is generated from them:
    ```bash
@@ -56,7 +56,7 @@ Test data builders live under `test/domain/builders/`; in-memory doubles live un
 
 ## Hardening Policy Changes
 
-Constants in `internal/domain/entities/compliance_policy.go` and the policy carve-outs in `AuditResult.ComputeIssues()` propagate to every repository of every audited owner (`rios0rios0`, `medhub-life`, `prefy`) on the next audit run, and `internal/domain/entities/sonar_analysis_policy.go` does the same to every SonarQube Cloud project (a rule added there stops being reported anywhere). Treat policy edits carefully:
+Constants in `internal/domain/entities/compliance_policy.go` and the policy carve-outs in `AuditResult.ComputeIssues()` propagate to every repository of every audited owner (`rios0rios0`, `medhub-life`, `municip`) on the next audit run, and `internal/domain/entities/sonar_analysis_policy.go` does the same to every SonarQube Cloud project (a rule added there stops being reported anywhere). Treat policy edits carefully:
 
 1. Call out the intent in the PR description.
 2. Verify via `--dry-run` that the set of repos flagged as non-compliant matches expectations.

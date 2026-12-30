@@ -27,7 +27,7 @@ jobs:
         owner:
           - name: 'rios0rios0'
           - name: 'medhub-life'
-          - name: 'prefy'
+          - name: 'municip'
     env:
       # The audit reads what only a repository administrator can: branch protection,
       # rulesets, `security_and_analysis`, the Actions switch, immutable releases, webhooks.
@@ -42,7 +42,7 @@ jobs:
       # alone: it covers public repositories, and the organizations have none. Without it the
       # audit does not fail: its `Code scanning:` line counts every required scan as unreadable.
       #
-      # The token's lifetime must be 366 days or less: `medhub-life` and `prefy` reject
+      # The token's lifetime must be 366 days or less: `medhub-life` and `municip` reject
       # longer-lived fine-grained tokens with `403 ... forbids access via a fine-grained
       # personal access tokens if the token's lifetime is greater than 366 days`.
       #
@@ -58,7 +58,7 @@ jobs:
         ${{ case(
           matrix.owner.name == 'rios0rios0', secrets.AUDIT_PERSONAL_TOKEN || secrets.PERSONAL_ACCESS_TOKEN || secrets.GITHUB_TOKEN,
           matrix.owner.name == 'medhub-life', secrets.AUDIT_MEDHUB_TOKEN || secrets.MEDHUB_ACCESS_TOKEN || secrets.GITHUB_TOKEN,
-          matrix.owner.name == 'prefy', secrets.AUDIT_PREFY_TOKEN || secrets.PREFY_ACCESS_TOKEN || secrets.GITHUB_TOKEN,
+          matrix.owner.name == 'municip', secrets.AUDIT_MUNICIP_TOKEN || secrets.AUDIT_PREFY_TOKEN || secrets.MUNICIP_ACCESS_TOKEN || secrets.PREFY_ACCESS_TOKEN || secrets.GITHUB_TOKEN,
           ''
         ) }}
       # This job audits exactly one owner; the fan-out lives in the matrix above.

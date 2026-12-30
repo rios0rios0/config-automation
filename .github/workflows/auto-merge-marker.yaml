@@ -15,7 +15,7 @@ name: 'Auto-merge Marker'
 #
 # What it leaves alone, and why (`entities.OpenPullRequest.AutoMergeSkipReason`):
 #   * private repositories: GitHub Free has no auto-merge there, and medhub-life and
-#     prefy hold only private ones, so they have no leg below;
+#     municip hold only private ones, so they have no leg below;
 #   * forks (they run none of our CI), archived repositories, drafts, repositories
 #     that do not allow auto-merge, and pull requests into any branch other than the
 #     default one (a chain is merged in order, by hand);
