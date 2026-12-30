@@ -22,6 +22,26 @@ Exceptions are acceptable depending on the circumstances (critical bug fixes tha
 
 ## [Unreleased]
 
+## [0.16.0] - 2026-12-30
+
+### Added
+
+- added an audit-only code scanning check to `harden-repos` for public repositories of our own: a tool whose results a branch rule requires, whichever ruleset holds the rule, and that left none on the default branch is reported as `code_scanning=<tool>:missing`, or as `code_scanning=<tool>:failed` when every recent analysis failed, with the ways to fix it, since GitHub holds every pull request there until the tool has scanned; a scan that cannot be read, as when the audit token lacks `Code scanning alerts: read`, is counted as unreadable in the summary and never fails the audit
+
+### Changed
+
+- changed `AGENTS.md` and `README.md` to say that the audit token can read what the CI gate, `CODEOWNERS` and code scanning checks need, as the audits of 2026-12-23 confirmed, and to check the `Code scanning:` line after replacing the token, since the audit stays green without `Code scanning alerts: read`
+- changed `github.com/google/go-github/v93` to `github.com/google/go-github/v94`, adapting to it the client, which now takes the transport and the overall timeout of the shared HTTP client as two options, and the branch protection, repository settings and secret scanning updates, which send GitHub the same requests as before
+- changed the Go module `github.com/rios0rios0/gitforge/v4` from `v4.10.0` to `v4.11.0`
+- changed the owner `prefy` to `municip`, the new name of the organization, in the matrices of the workflows, the configuration and the documentation; the workflows still accept the secrets with the old names until the new ones are set
+- changed the weekly configuration and documentation refresh from Mondays at 07:00 UTC to Wednesdays at 03:00 UTC, right after the weekly usage limit of its Claude account resets: three of its last five runs found that limit used up and refreshed nothing
+- moved the weekly configuration and documentation refresh to Claude Opus 5.6: `claude-opus-5-6` is now what `CLAUDE_MODEL` falls back to on GitHub Actions and Azure Pipelines and the default of `refresh-docs run`, Claude Code is installed from `>=2.1.354`, the minimum it documents for that model, and the log names the installed version once per batch and the models the audit really used once per repository, because Claude Code can re-run a request on another model without failing
+- stopped the weekly configuration and documentation refresh from recording a changelog entry in the repositories it refreshes: AutoBump releases any repository with a pending entry, so a refresh that changed no code still ended in a release; the refresh now holds no changelog grant and no shell, stages only the files it maintains, and its pull request says that the missing entry is on purpose
+
+### Security
+
+- named every secret that the compliance audit, default-branch audit, release reconcile, auto-merge marker and refresh workflows read, one line per owner in `GH_TOKEN`, instead of looking it up by a name computed from the matrix: GitHub cannot tell which secret such a name needs, so it handed each of those runners every secret of the repository; the tokens are tried in the same order as before, and an owner without a line now gets no token, so its run fails instead of falling back to a weaker one
+
 ## [0.15.0] - 2026-12-23
 
 ### Added
