@@ -1,3 +1,0 @@
-kind: 'Changed'
-body: 'changed the owner `prefy` to `municip`, the new name of the organization, in the matrices of the workflows, the configuration and the documentation; the workflows still accept the secrets with the old names until the new ones are set'
-time: '2026-12-29T23:29:50.062792995Z'
